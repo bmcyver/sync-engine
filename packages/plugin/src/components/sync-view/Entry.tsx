@@ -5,6 +5,7 @@ import { formatTime } from '@/utils/unit-converter';
 import { setTooltip } from 'obsidian';
 import { createEffect, createMemo, Show, untrack } from 'solid-js';
 import type { SyncViewTranslations, TaskCounts } from '.';
+import type { SyncPanel } from '../file-tree';
 import type { SelectionApi, SyncEntryState } from './types';
 import type { Translate } from '@/modules/I18n';
 import type { SyncStage } from '@/modules/Observability';
@@ -83,6 +84,7 @@ export default function Entry(props: {
 	expanded: boolean;
 	isNewest: boolean;
 	now: number;
+	panel?: SyncPanel;
 	planningProgress: () => Progress;
 	registerSelection: (api: SelectionApi) => void;
 	stage: () => SyncStage;
@@ -93,10 +95,12 @@ export default function Entry(props: {
 	unregisterSelection: (api: SelectionApi) => void;
 }): JSX.Element {
 	const translate = props.translate;
+	const details = createMemo(() => props.panel?.renderDetails);
 	// Capture the sync proxy once; key reordering in syncs must not invalidate existing entries.
 	const capturedSync = untrack(() => props.sync);
 	const sync = () => capturedSync;
 	const state = createMemo<SyncEntryState>(() => {
+		if (props.panel) return props.panel.stage;
 		if (props.isNewest) {
 			const phase = props.stage();
 			return phase === 'none' ? 'noop' : phase;
@@ -110,6 +114,7 @@ export default function Entry(props: {
 	const progress = () =>
 		state() === 'planning' ? props.planningProgress() : props.executionProgress();
 	const subtitle = createMemo(() => {
+		if (props.panel?.subtitle !== undefined) return props.panel.subtitle;
 		const current = state();
 		if (current === 'failed') {
 			const outcome = sync().outcome;
@@ -136,7 +141,7 @@ export default function Entry(props: {
 		return translate(`${current}Subtitle`);
 	});
 	const flair = () => {
-		const { ended, started } = sync();
+		const { ended, started } = props.panel?.sync ?? sync();
 		const elapsed = Math.max(0, props.now - (ended ?? started));
 		return elapsed < 5000
 			? translate('justNow')
@@ -188,7 +193,7 @@ export default function Entry(props: {
 						<div
 							class={`se-px-1 se-text-[length:var(--font-ui-smaller)] se-leading-[--line-height-normal] se-[overflow-wrap:anywhere] ${isProgress() ? 'se-flex se-flex-col se-gap-1' : ''} ${state() === 'failed' ? 'se-text-[--text-error]' : 'se-text-[--text-muted]'}`}
 						>
-							<Show when={isProgress()} fallback={subtitle()}>
+							<Show when={isProgress() && !props.panel} fallback={subtitle()}>
 								<EntryProgress
 									progress={progress}
 									state={state()}
@@ -196,6 +201,15 @@ export default function Entry(props: {
 								/>
 							</Show>
 						</div>
+						<Show when={props.panel?.current}>
+							<div class="se-truncate se-text-[length:var(--font-ui-smaller)] se-text-[--text-muted]">
+								{props.panel?.current}
+							</div>
+						</Show>
+						{props.panel?.element}
+						<Show when={props.expanded && details()} keyed>
+							{(render) => render()}
+						</Show>
 						<Show when={confirmTasks()}>
 							{(tasks) => (
 								<ConfirmBody

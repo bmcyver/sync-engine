@@ -1,6 +1,6 @@
 import isMergeablePath from './utils/is-mergeable-path';
-import { diffCommon } from '@/diff3';
-import merge from '@/utils/merge';
+import { diffCommon } from './diff3';
+import merge from './utils/merge';
 import {
 	readWithSize,
 	REGRET_ERROR_MESSAGE,
@@ -9,7 +9,7 @@ import {
 } from '@hesprs/sync-engine-sdk';
 import { binaryEquals, binaryToText, toBinary } from '@repo/shared/binary';
 import { parseTimestamp } from '@repo/shared/miscellaneous';
-import type { MergeOptions } from '@/utils/merge';
+import type { MergeOptions } from './utils/merge';
 import type {
 	Binary,
 	ConflictResolver,

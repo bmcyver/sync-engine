@@ -1,59 +1,43 @@
-import App from './App';
+import type { Hook } from 'synthkernel';
 import { render } from 'solid-js/web';
 import type { AugmentedModuleMeta } from '@/modules/Extensibility';
-import type { Fragment, Snippet, Translate } from '@/modules/I18n';
-import type { MaybePromise } from '@/types';
-import type { App as ObsidianApp } from 'obsidian';
+import type { Translate } from '@/modules/I18n';
+import App from './App';
 
-export type PendingAction = 'delete' | 'disable' | 'download' | 'enable' | 'editInfo';
+export type PendingAction = 'disable' | 'enable';
 
 export type ModuleManagementTranslations = {
 	disableModule: string;
-	downloadModule: string;
+	bundled: string;
 	enableModule: string;
 	installed: string;
 	loadingModules: string;
 	noInstalledModulesFound: string;
 	noMatchingModulesFound: string;
 	noModulesAvailable: string;
-	updateAvailable: string;
-	updateModule: string;
-	deleteModule: string;
-	editModuleInformation: string;
-	official: string;
-	someModulesHidden: string;
 	openReadme: string;
-	searchModules: string;
-	moduleManagement: string;
-	showInstalledOnly: string;
-	installModuleFromFile: string;
-	installModuleFromCode: string;
-	moduleExtensionWarning: Fragment;
-	moduleXInstalled: Snippet<string>;
-	refreshSources: string;
+};
+
+export type ModuleManagementHooks = {
+	onQuery: Hook<[string]>;
 };
 
 export type ModuleManagementContext = {
-	installModuleFromCode: (
-		module: string,
-		initial?: Partial<AugmentedModuleMeta>,
-	) => Promise<AugmentedModuleMeta>;
-	fetchSources: (manual?: boolean) => Promise<Array<AugmentedModuleMeta>>;
-	readModule: (id: string) => Promise<string>;
-	solidifiedModules: Record<string, AugmentedModuleMeta>;
-	downloadModule: (meta: AugmentedModuleMeta) => Promise<void>;
-	deleteModule: (id: string) => Promise<void>;
-	enableModule: (id: string) => MaybePromise<void>;
+	listModules: () => Promise<Array<AugmentedModuleMeta>>;
+	discoveredModules: Map<string, AugmentedModuleMeta>;
+	loadedModules: Map<string, unknown>;
+	enableModule: (id: string) => Promise<void>;
 	disableModule: (id: string) => void;
 	translate: Translate<ModuleManagementTranslations>;
-	updateModuleMeta: (meta: AugmentedModuleMeta) => Promise<void>;
-	app: ObsidianApp;
-	pluginOutdated: boolean;
 };
 
-export function mountModuleManagement(el: Element, ctx: ModuleManagementContext) {
+export function mountModuleManagementList(
+	el: Element,
+	ctx: ModuleManagementContext,
+	hooks: ModuleManagementHooks,
+) {
 	let isUnmounted = false;
-	const unmount = render(() => App({ ctx, el, isUnmounted: () => isUnmounted }), el);
+	const unmount = render(() => App({ ctx, hooks, isUnmounted: () => isUnmounted }), el);
 	return () => {
 		isUnmounted = true;
 		unmount();

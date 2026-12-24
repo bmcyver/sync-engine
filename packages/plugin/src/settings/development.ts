@@ -1,54 +1,36 @@
-import { editableList, settingEntry as s, validateOnType } from './utils';
-import { decodeBase64 } from '@repo/shared/binary';
-import { formatUrl, normalizeBaseDir, parseUrl } from '@repo/shared/path';
-import { Notice } from 'obsidian';
 import type { Settings } from '@';
-import type { ModuleSourceConfig } from '@/modules/Extensibility';
-import type { Snippet, Translate } from '@/modules/I18n';
+import type { SettingGroupItem } from 'obsidian';
+import { normalizeBaseDir } from '@repo/shared/path';
+import { Notice } from 'obsidian';
+import type { Translate } from '@/modules/I18n';
 import type { CallableOrObjectTree } from '@/modules/Setting';
 import type { MaybePromise } from '@/types';
-import type { SettingGroupItem } from 'obsidian';
-import type { FnVar, MemoryDBDatabase } from 'uni-kv';
+import { settingEntry as s } from './utils';
 
 export type DevelopmentSettingTranslations = {
 	development: string;
 	clearRecords: string;
 	recordsCleared: string;
-	clear: string;
 	clearRecordsDescription: string;
 	export: string;
 	exportLogsDescription: string;
 	exportLogsDirectoryPlaceholder: string;
 	exportLogsToFile: string;
-	moduleSources: string;
-	moduleSourcesDescription: string;
-	edit: string;
-	xConfigured: Snippet<number>;
-	addSource: string;
-	noSourceConfigured: string;
-	moduleSourcePlaceholder: string;
-	moduleSourcePublicKeyPlaceholder: string;
 };
 
-export default function developmentSettings(ctx: {
+export default function developmentSettings({
+	translate,
+	exportLogs,
+	deleteRecordStore,
+	settings,
+	saveSettings,
+}: {
 	translate: Translate<DevelopmentSettingTranslations>;
 	deleteRecordStore: (namespace?: string) => MaybePromise<void>;
 	exportLogs: () => Promise<void>;
 	settings: Settings;
 	saveSettings: () => Promise<void>;
-	memoryDB: MemoryDBDatabase;
-	rerenderSettingTab: () => void;
-	moduleSources: FnVar<Array<ModuleSourceConfig>>;
 }): CallableOrObjectTree {
-	const {
-		translate,
-		exportLogs,
-		deleteRecordStore,
-		settings,
-		saveSettings,
-		rerenderSettingTab,
-		memoryDB,
-	} = ctx;
 	return {
 		5000: s(
 			(self) => ({
@@ -98,90 +80,6 @@ export default function developmentSettings(ctx: {
 							});
 					},
 				})),
-				3000: s(
-					(self) => ({
-						desc: translate('moduleSourcesDescription'),
-						displayValue: () => translate('xConfigured', ctx.moduleSources().length),
-						items: Object.values(self).map((node) => node(node)),
-						name: translate('moduleSources'),
-						type: 'page',
-					}),
-					{
-						1000: s(() =>
-							editableList({
-								defaultValue: { publicKey: '', url: '' },
-								identifier: 'moduleSources',
-								items: ctx.moduleSources(),
-								memoryDB,
-								render: (setting, item, save) => {
-									const valid = { pub: item.valid, url: item.valid };
-									const andValid = (
-										target: keyof typeof valid,
-										value: boolean,
-									): undefined => {
-										valid[target] = value;
-										const newValid = valid.url && valid.pub;
-										item.valid = newValid;
-										if (newValid) save();
-									};
-									setting
-										.addText((text) => {
-											text.setPlaceholder(
-												translate('moduleSourcePlaceholder'),
-											).setValue(formatUrl(item.value.url));
-											validateOnType<string>({
-												format: formatUrl,
-												immediate: true,
-												onSave: (value) => {
-													item.value.url = value;
-													andValid('url', true);
-												},
-												parse: (value) => {
-													item.value.url = value;
-													return (
-														parseUrl(value) ?? andValid('url', false)
-													);
-												},
-												text,
-											});
-											if (item.new) text.inputEl.focus();
-										})
-										.addText((text) => {
-											text.setPlaceholder(
-												translate('moduleSourcePublicKeyPlaceholder'),
-											).setValue(item.value.publicKey);
-											validateOnType<string>({
-												immediate: true,
-												onSave: (value) => {
-													item.value.publicKey = value;
-													andValid('pub', true);
-												},
-												parse: (value) => {
-													item.value.publicKey = value;
-													const trimmed = value.trim();
-													try {
-														const bytes = decodeBase64(trimmed);
-														if (bytes.byteLength === 65) return trimmed;
-													} catch {
-														// Pass-through
-													}
-													andValid('pub', false);
-												},
-												text,
-											});
-										});
-								},
-								reorder: true,
-								rerenderSettingTab,
-								saveItems: (items) => ctx.moduleSources(items),
-								translations: {
-									add: translate('addSource'),
-									empty: translate('noSourceConfigured'),
-								},
-							}),
-						),
-					},
-				),
 			},
 		),
 	};

@@ -1,29 +1,52 @@
-import { mountModuleManagement } from '@/components/module-management';
-import { SettingPage } from 'obsidian';
-import type { CodeInputTranslations } from '@/components/CodeInputModal';
+import { SearchComponent, SettingPage } from 'obsidian';
+import { hook } from 'synthkernel';
 import type {
 	ModuleManagementContext,
 	ModuleManagementTranslations,
 } from '@/components/module-management';
-import type { ModuleEditorTranslations } from '@/components/ModuleEditorModal';
+import type { Translate } from '@/modules/I18n';
+import { mountModuleManagementList } from '@/components/module-management';
 
-export type ModulesTranslations = ModuleEditorTranslations &
-	ModuleManagementTranslations &
-	CodeInputTranslations;
+export type ModulesTranslations = ModuleManagementTranslations & {
+	searchModules: string;
+	moduleManagement: string;
+	moduleManagementDescription: string;
+};
 
 export default class ModuleManagement extends SettingPage {
-	private cleanup?: () => void;
+	private readonly cleanup: Array<() => void> = [];
 
-	constructor(private readonly ctx: ModuleManagementContext) {
+	constructor(
+		private readonly ctx: ModuleManagementContext & {
+			translate: Translate<ModulesTranslations>;
+		},
+	) {
 		super();
 		this.title = ctx.translate('moduleManagement');
 	}
 
 	display() {
-		this.cleanup = mountModuleManagement(this.containerEl, this.ctx);
+		const { containerEl, ctx } = this;
+		containerEl.createEl('p', { text: ctx.translate('moduleManagementDescription') });
+		const searchEl = containerEl.createDiv('se-flex se-min-w-0 se-mb-3');
+		const listEl = containerEl.createDiv('se-min-h-0 se-overflow-y-auto');
+		const onQuery = hook<[string]>();
+		const search = new SearchComponent(searchEl)
+			.setPlaceholder(ctx.translate('searchModules'))
+			.onChange(onQuery);
+		search.inputEl.addClass('se-w-full');
+		search.inputEl.spellcheck = false;
+		this.cleanup.push(mountModuleManagementList(listEl, ctx, { onQuery }), () =>
+			onQuery.clear(),
+		);
 	}
 
 	hide() {
-		window.setTimeout(() => this.cleanup?.(), 200); // Obsidian has 200ms animation
+		const cleanup = this.cleanup.splice(0);
+		const elements = [...this.containerEl.children];
+		window.setTimeout(() => {
+			cleanup.forEach((fn) => fn());
+			elements.forEach((element) => element.remove());
+		}, 200); // Obsidian has 200ms animation
 	}
 }

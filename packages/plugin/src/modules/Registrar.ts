@@ -15,8 +15,11 @@ import type { Request } from '@/utils/native';
 import type { App, ObsidianProtocolHandler, Plugin } from 'obsidian';
 import type { Ref } from 'synthkernel';
 
-type RejectableWrapper<T> = (value: T) => T | undefined;
-type OrderedWrapperEntry<T> = { priority: number; apply: RejectableWrapper<T> };
+type RejectableWrapper<T, Args extends unknown[]> = (value: T, ...args: Args) => T | undefined;
+type OrderedWrapperEntry<T, Args extends unknown[] = []> = {
+	priority: number;
+	apply: RejectableWrapper<T, Args>;
+};
 export type RemoteRequestMiddlewareEntry = OrderedWrapperEntry<Request>;
 export type LocalRequestMiddlewareEntry = OrderedWrapperEntry<VaultRequest>;
 export type FsWrapperEntry = OrderedWrapperEntry<Fs>;
@@ -48,7 +51,7 @@ export type Infras = { localFs: Fs; remoteFs: Fs; record: RecordStore };
 export default class Registrar {
 	readonly root;
 	private readonly cleanupCallbacks: Array<() => void> = [];
-	private readonly localFsWrapperRegistry = new Set<FsWrapperEntry>();
+	private readonly localFsWrapperRegistry = new Set<OrderedWrapperEntry<Fs, [remoteFs?: Fs]>>();
 	private readonly remoteFsWrapperRegistry = new Set<FsWrapperEntry>();
 	private readonly localOptimizerRegistry = new Set<OptimizerEntry>();
 	private readonly remoteOptimizerRegistry = new Set<OptimizerEntry>();
@@ -70,6 +73,7 @@ export default class Registrar {
 	};
 	private readonly isBusy = computed(() => [...this.globalLockRegistry()].some((fn) => fn()));
 	private localFs?: Fs;
+	private localFsRemote?: Fs;
 	private remoteFs?: Fs;
 
 	constructor(
@@ -150,13 +154,17 @@ export default class Registrar {
 	private readonly getVaultRequest = () =>
 		wrapInOrder(createVaultRequest(this.ctx.app), this.localRequestMiddlewareRegistry);
 
-	private readonly createLocalFs = (newInstance = false) => {
-		if (!newInstance && this.localFs) return this.localFs;
+	private readonly createLocalFs = (newInstance = false, remoteFs?: Fs) => {
+		if (!newInstance && this.localFs && (!remoteFs || remoteFs === this.localFsRemote))
+			return this.localFs;
 		const { vault } = this.ctx.app;
-		return (this.localFs = wrapInOrder(
+		this.localFs = wrapInOrder(
 			new VaultFs(this.getVaultRequest(), vault.getName().normalize('NFC')),
 			this.localFsWrapperRegistry,
-		));
+			remoteFs,
+		);
+		this.localFsRemote = remoteFs;
+		return this.localFs;
 	};
 
 	// Returns the instantiated Fs or error
@@ -179,7 +187,8 @@ export default class Registrar {
 		}
 	};
 
-	private readonly getRequest = () => wrapInOrder(request, this.remoteRequestMiddlewareRegistry);
+	private readonly getRequest = (base: Request = request) =>
+		wrapInOrder(base, this.remoteRequestMiddlewareRegistry);
 
 	private readonly getCheckConnection = (remoteFs = this.settings.remoteFs) => {
 		const { translate } = this.ctx;
@@ -237,7 +246,7 @@ export default class Registrar {
 	): R extends Fs ? string : string | Error => {
 		localFs ??= this.createLocalFs();
 		if (!remoteFs) {
-			const fs = this.createRemoteFs();
+			const fs = this.createRemoteFs(true);
 			if (fs instanceof Error) return fs as never;
 			remoteFs = fs as never;
 		}
@@ -245,9 +254,9 @@ export default class Registrar {
 	};
 
 	private readonly initializeSync = async (newInstance = true): Promise<Infras> => {
-		const localFs = this.createLocalFs(newInstance);
 		const remoteFs = this.createRemoteFs(newInstance);
 		if (remoteFs instanceof Error) throw remoteFs;
+		const localFs = this.createLocalFs(newInstance, remoteFs);
 		const namespace = this.getNamespace(localFs, remoteFs);
 		const record = await this.ctx.getRecordStore(namespace);
 		return { localFs, record, remoteFs };
@@ -257,7 +266,10 @@ export default class Registrar {
 		locker: Ref<boolean>,
 		fn: () => MaybePromise<unknown>,
 	) => {
-		await untilFalse(this.isBusy, true);
+		// An attachment operation can acquire the lock before this continuation runs.
+		do {
+			await untilFalse(this.isBusy, true);
+		} while (this.isBusy());
 		locker(true);
 		await Promise.resolve(fn()).finally(() => locker(false));
 	};
@@ -265,8 +277,12 @@ export default class Registrar {
 	readonly dispose = () => this.cleanupCallbacks.splice(0).forEach((fn) => fn());
 }
 
-function wrapInOrder<T>(initial: T, set: Set<OrderedWrapperEntry<T>>) {
-	const middlewares: Record<number, Array<RejectableWrapper<T>>> = {};
+function wrapInOrder<T, Args extends unknown[]>(
+	initial: T,
+	set: Set<OrderedWrapperEntry<T, Args>>,
+	...args: Args
+) {
+	const middlewares: Record<number, Array<RejectableWrapper<T, Args>>> = {};
 	for (const { apply, priority } of set) {
 		middlewares[priority] ??= [];
 		middlewares[priority].push(apply);
@@ -274,7 +290,7 @@ function wrapInOrder<T>(initial: T, set: Set<OrderedWrapperEntry<T>>) {
 	let result = initial;
 	for (const orders of Object.values(middlewares))
 		for (const middleware of orders) {
-			const wrapped = middleware(result);
+			const wrapped = middleware(result, ...args);
 			if (wrapped) {
 				result = wrapped;
 				break;

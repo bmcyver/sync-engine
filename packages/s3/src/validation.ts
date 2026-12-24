@@ -1,6 +1,6 @@
 import { normalizeBaseDir, parseUrl } from '@repo/shared/path';
 import { isObject, returnBoolean, returnString, returnUrl } from '@repo/shared/validation';
-import type { UrlStyle } from '@/s3/sigv4';
+import type { UrlStyle } from './s3/sigv4';
 import type { ValidationMap } from '@repo/shared/validation';
 
 export type S3Settings = {

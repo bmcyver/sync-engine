@@ -93,13 +93,13 @@ function ConfirmRow(props: ConfirmRowProps): JSX.Element {
 
 export default function ConfirmBody(props: {
 	registerSelection: (api: SelectionApi) => void;
-	tasks: SyncTaskMap;
+	tasks: SyncTaskMap | Array<Task>;
 	translate: Translate<SyncViewTranslations>;
 	unregisterSelection: (api: SelectionApi) => void;
 }): JSX.Element {
-	const tasks = Object.values(props.tasks).filter(
-		(task): task is Task => task instanceof BaseTask,
-	);
+	const tasks = Array.isArray(props.tasks)
+		? props.tasks
+		: Object.values(props.tasks).filter((task): task is Task => task instanceof BaseTask);
 	const data = createFileTreeData(tasks);
 	const selection = createFileTreeSelection(data);
 	const selectedCount = () => data.taskNodeIds.filter((id) => selection.isSelected(id)).length;

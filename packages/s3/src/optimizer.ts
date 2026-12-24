@@ -1,4 +1,4 @@
-import S3Fs from '@/s3/fs';
+import S3Fs from './s3/fs';
 import { digOriginal } from '@hesprs/sync-engine-sdk';
 import { toError } from '@repo/shared/error';
 import type {

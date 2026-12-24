@@ -11,13 +11,11 @@ import type { Fragment, Snippet, Translate } from '@/modules/I18n';
 import type { ConflictResolverEntry, DeciderEntry, RemoteFsEntry } from '@/modules/Registrar';
 import type { CallableOrObjectTree } from '@/modules/Setting';
 import type { General, GlobStrategy, MaybePromise, StringKV } from '@/types';
-import type { MemoryDBDatabase, StoreSync } from 'uni-kv';
+import type { MemoryDBDatabase } from 'uni-kv';
 
 const CHECK_CONNECTION_INTERVAL = 10_000;
 
 export type HeadSettingTranslations = {
-	moduleAutoUpdate: string;
-	moduleAutoUpdateDescription: string;
 	moduleManagement: string;
 	moduleManagementDescription: string;
 	backend: string;
@@ -50,11 +48,11 @@ export default function headSettings(
 		conflictResolverRegistry: Map<string, ConflictResolverEntry>;
 		getCheckConnection: () => () => MaybePromise<void | Error>;
 		memoryDB: CheckConnectionDB;
+		discoveredModules: Map<string, AugmentedModuleMeta>;
 		matchLabel: () => LabelDefinition;
 		speedLabel: () => LabelDefinition;
 		dispatch: Dispatch<Events>;
 		rerenderSettingTab: () => void;
-		modules: StoreSync<AugmentedModuleMeta>;
 	},
 	getSettingTab: () => PluginSettingTab | undefined,
 ): CallableOrObjectTree {
@@ -138,16 +136,11 @@ export default function headSettings(
 			desc: translate('moduleManagementDescription'),
 			displayValue: translate(
 				'xEnabled',
-				ctx.modules.values().filter(({ enabled }) => enabled).length,
+				[...ctx.discoveredModules.values()].filter(({ enabled }) => enabled).length,
 			),
 			name: translate('moduleManagement'),
 			page: () => new ModuleManagement(ctx as Context),
 			type: 'page',
-		})),
-		40: s(() => ({
-			control: { key: 'moduleAutoUpdate', type: 'toggle' },
-			desc: translate('moduleAutoUpdateDescription'),
-			name: translate('moduleAutoUpdate'),
 		})),
 		50: s(
 			(self) => ({

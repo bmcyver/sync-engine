@@ -1,44 +1,22 @@
-import ModuleEditorModal from '../ModuleEditorModal';
-import { OFFICIAL_SOURCES } from '@/modules/Extensibility';
 import { setIcon, setTooltip, ToggleComponent } from 'obsidian';
-import { createEffect, createSignal, Show } from 'solid-js';
-import { compare } from 'verkit';
-import type { ModuleManagementContext, PendingAction } from '.';
+import { createEffect, Show } from 'solid-js';
 import type { AugmentedModuleMeta } from '@/modules/Extensibility';
 import type { MaybePromise } from '@/types';
+import { BUNDLED_SOURCE } from '@/modules/Extensibility';
+import type { ModuleManagementContext, PendingAction } from './index';
 
 export default function Card(props: {
-	ctx: Pick<
-		ModuleManagementContext,
-		| 'deleteModule'
-		| 'disableModule'
-		| 'downloadModule'
-		| 'enableModule'
-		| 'translate'
-		| 'updateModuleMeta'
-		| 'app'
-		| 'readModule'
-	>;
-	upstream?: AugmentedModuleMeta;
-	canonical: AugmentedModuleMeta;
-	installed?: AugmentedModuleMeta;
+	ctx: Pick<ModuleManagementContext, 'disableModule' | 'enableModule' | 'translate'>;
+	installedMeta?: AugmentedModuleMeta;
+	isLoaded: boolean;
+	module: AugmentedModuleMeta;
+	pendingAction?: PendingAction;
+	runAction: (action: PendingAction, op: () => MaybePromise<void>) => void;
 }) {
-	const [pending, setPending] = createSignal<PendingAction | undefined>();
-	const run = (action: PendingAction, op: () => MaybePromise<void>) => {
-		setPending(action);
-		void Promise.resolve(op()).finally(() => setPending(undefined));
-	};
-	const isInstalled = () => Boolean(props.installed);
-	const hasUpdate = () =>
-		props.upstream &&
-		props.installed &&
-		compare(props.upstream.version, props.installed.version) === 1;
-	const busy = () => pending() !== undefined;
-	const versionLabel = () => {
-		if (hasUpdate())
-			return `v${(props.installed as AugmentedModuleMeta).version}\u00A0\u00A0→\u00A0\u00A0v${(props.upstream as AugmentedModuleMeta).version}`;
-		return `v${props.canonical.version}`;
-	};
+	const isInstalled = () => props.installedMeta !== undefined;
+	const busy = () => props.pendingAction !== undefined;
+	const isBundled = () => props.module.source === BUNDLED_SOURCE;
+	const versionLabel = () => `v${props.module.version}`;
 
 	return (
 		<div class="se-flex se-min-h-40 se-flex-col se-gap-3 se-rounded-[--radius-s] se-border se-border-[--background-modifier-border] se-px-4 se-py-3 se-bg-[--background-primary-alt]">
@@ -46,9 +24,9 @@ export default function Card(props: {
 				<div class="se-flex se-min-w-0 se-text-base se-font-semibold se-text-[--text-normal] se-break-words">
 					<span
 						class="se-flex se-items-center se-mr-2"
-						ref={(el) => setIcon(el, props.canonical.icon)}
+						ref={(el) => setIcon(el, props.module.icon)}
 					/>
-					{props.canonical.name}
+					{props.module.name}
 				</div>
 				<div class="se-flex-shrink-0 se-text-xs se-text-[--text-faint]">
 					{versionLabel()}
@@ -57,83 +35,43 @@ export default function Card(props: {
 
 			<div class="se-flex se-flex-1 se-flex-col se-gap-2">
 				<div class="se-flex se-flex-wrap se-gap-2">
-					<Show when={OFFICIAL_SOURCES.includes(props.canonical.source)}>
+					<Show when={isBundled()}>
 						<span class="flair se-m-0 se-prominent">
-							{props.ctx.translate('official')}
+							{props.ctx.translate('bundled')}
 						</span>
 					</Show>
 					<Show when={isInstalled()}>
 						<span class="flair se-m-0">{props.ctx.translate('installed')}</span>
 					</Show>
-					<Show when={hasUpdate()}>
-						<span class="flair se-m-0">{props.ctx.translate('updateAvailable')}</span>
-					</Show>
 				</div>
 				<div class="se-flex-1 se-text-sm se-text-[--text-muted] se-break-words">
-					{props.canonical.description}
+					{props.module.description}
 				</div>
 			</div>
 
 			<div class="se-flex se-items-center se-justify-end se-gap-2">
-				<Show when={props.canonical.readme}>
+				<Show when={props.module.readme}>
 					<a
 						class="clickable-icon se-rounded-md se-p-1"
-						href={props.canonical.readme}
+						href={props.module.readme}
 						ref={(ref) => {
 							setIcon(ref, 'book-open-text');
 							setTooltip(ref, props.ctx.translate('openReadme'));
 						}}
 					/>
 				</Show>
-				<Show when={!isInstalled() || hasUpdate()}>
-					<ActionButton
-						disabled={busy()}
-						icon={hasUpdate() ? 'circle-fading-arrow-up' : 'download'}
-						pending={pending() === 'download'}
-						tooltip={
-							hasUpdate()
-								? props.ctx.translate('updateModule')
-								: props.ctx.translate('downloadModule')
-						}
-						onClick={() =>
-							run('download', () =>
-								props.ctx.downloadModule(props.upstream ?? props.canonical),
-							)
-						}
-					/>
-				</Show>
 				<Show when={isInstalled()}>
-					<ActionButton
-						disabled={busy()}
-						icon="trash-2"
-						pending={pending() === 'delete'}
-						tooltip={props.ctx.translate('deleteModule')}
-						onClick={() =>
-							run('delete', () => props.ctx.deleteModule(props.canonical.id))
-						}
-					/>
-					<ActionButton
-						disabled={busy()}
-						icon="pencil"
-						pending={pending() === 'editInfo'}
-						tooltip={props.ctx.translate('editModuleInformation')}
-						onClick={() =>
-							new ModuleEditorModal(props.ctx, {
-								initial: props.canonical,
-								onSave: (newMeta) =>
-									run('editInfo', () => props.ctx.updateModuleMeta(newMeta)),
-							}).open()
-						}
-					/>
 					<EnableToggle
 						disabled={busy()}
-						enabled={Boolean(props.installed?.enabled)}
+						enabled={props.isLoaded}
 						translate={props.ctx.translate}
 						onEnable={() =>
-							run('enable', () => props.ctx.enableModule(props.canonical.id))
+							props.runAction('enable', () => props.ctx.enableModule(props.module.id))
 						}
 						onDisable={() =>
-							run('disable', () => props.ctx.disableModule(props.canonical.id))
+							props.runAction('disable', () =>
+								props.ctx.disableModule(props.module.id),
+							)
 						}
 					/>
 				</Show>
@@ -174,35 +112,6 @@ function EnableToggle(props: {
 						else props.onDisable();
 					});
 			}}
-		/>
-	);
-}
-
-function ActionButton(props: {
-	disabled: boolean;
-	icon: string;
-	onClick: () => void;
-	pending: boolean;
-	tooltip: string;
-}) {
-	let button: HTMLButtonElement;
-
-	createEffect(() => {
-		setIcon(button, props.pending ? 'loader-circle' : props.icon);
-		button.ariaLabel = props.tooltip;
-		setTooltip(button, props.tooltip);
-		const iconSvg = button.firstElementChild;
-		if (iconSvg) iconSvg.classList.toggle('se-animate-spin', props.pending);
-	});
-
-	return (
-		<button
-			class="clickable-icon se-rounded-md se-p-1"
-			disabled={props.disabled}
-			onClick={props.onClick}
-			ref={(ref) => (button = ref)}
-			style={{ opacity: props.disabled ? '0.45' : '1' }}
-			type="button"
 		/>
 	);
 }

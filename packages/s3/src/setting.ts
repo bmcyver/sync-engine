@@ -1,8 +1,8 @@
 import { settingEntry as s, validateOnType } from '@hesprs/sync-engine-sdk';
 import { formatUrl, normalizeBaseDir, parseUrl } from '@repo/shared/path';
 import { SecretComponent } from 'obsidian';
-import type { UrlStyle } from '@/s3/sigv4';
-import type { S3Settings } from '@/validation';
+import type { UrlStyle } from './s3/sigv4';
+import type { S3Settings } from './validation';
 import type {
 	CallableOrObjectTree,
 	Fragment,

@@ -1,0 +1,17 @@
+{
+	"name": "attachment-offload",
+	"version": "0.0.1",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"exports": "./src/index.ts",
+	"scripts": {
+		"check": "tsc"
+	},
+	"dependencies": {
+		"s3": "workspace:*"
+	},
+	"peerDependencies": {
+		"@hesprs/sync-engine-sdk": "workspace:*"
+	}
+}

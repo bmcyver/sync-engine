@@ -1,4 +1,3 @@
-import { getLanguage } from 'obsidian';
 import type { General } from '@/types';
 
 // https://github.com/obsidianmd/obsidian-translations
@@ -76,8 +75,6 @@ export type ObsidianLanguageCode =
 	| 'zh'
 	| 'zh-TW';
 
-const DEFAULT_LANGUAGE: ObsidianLanguageCode = 'en';
-
 type Factory<A = undefined> = (args: A) => DocumentFragment | string;
 export type Fragment<A = undefined> = (...args: A extends undefined ? [] : [A]) => DocumentFragment;
 export type Snippet<A = undefined> = (...args: A extends undefined ? [] : [A]) => string;
@@ -93,16 +90,10 @@ export type Translate<O extends TranslationResource> = <K extends keyof O>(
 ) => O[K] extends string | Snippet<General> ? string : DocumentFragment;
 
 export default class I18n {
-	private readonly targetLangs = new Set<ObsidianLanguageCode>([
-		getLanguage(),
-		getLanguage().split('-')[0],
-	] as Array<ObsidianLanguageCode>);
 	readonly i18n: TranslationResource = {};
 
 	private readonly registerI18n = (code: ObsidianLanguageCode, resource: TranslationResource) => {
-		if (code === DEFAULT_LANGUAGE && !this.targetLangs.has(DEFAULT_LANGUAGE))
-			for (const [key, value] of Object.entries(resource)) this.i18n[key] ??= value;
-		else if (this.targetLangs.has(code)) Object.assign(this.i18n, resource);
+		if (code === 'ko') Object.assign(this.i18n, resource);
 	};
 
 	private readonly translate = ((key: string, arg: unknown) => {

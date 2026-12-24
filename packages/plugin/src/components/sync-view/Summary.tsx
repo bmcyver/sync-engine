@@ -1,12 +1,14 @@
 import { IconButton } from './icon';
 import { Show } from 'solid-js';
 import type { SyncViewTranslations } from '.';
+import type { AttachmentSyncAction } from '../file-tree';
 import type { SelectionApi } from './types';
 import type { Translate } from '@/modules/I18n';
 import type { SyncStage } from '@/modules/Observability';
 import type { JSX } from 'solid-js';
 
 export default function Summary(props: {
+	attachmentSync: AttachmentSyncAction | undefined;
 	onCancel: () => void;
 	onConfirm: () => void;
 	onStartSync: () => void;
@@ -56,6 +58,11 @@ export default function Summary(props: {
 					label={props.translate('startSync')}
 					onClick={props.onStartSync}
 				/>
+				<Show keyed when={props.attachmentSync}>
+					{(action) => (
+						<IconButton icon="paperclip" label={action.label} onClick={action.run} />
+					)}
+				</Show>
 			</Show>
 		</div>
 	);

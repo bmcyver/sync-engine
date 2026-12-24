@@ -1,6 +1,6 @@
-// oxlint-disable no-console
-import changelog from '../CHANGELOG.md' with { type: 'text' };
+import { access, readFile, writeFile } from 'node:fs/promises';
 
+const CHANGELOG_PATH = 'packages/plugin/CHANGELOG.md';
 const OUTPUT_PATH = 'release-notes.md';
 
 function getSemVer(version: string): string {
@@ -11,9 +11,17 @@ function getSemVer(version: string): string {
 	return match.groups?.semver ?? '';
 }
 
-function extractNotes(version: string): string {
-	const lines = changelog.split('\n');
+async function extractNotes(version: string): Promise<string> {
+	try {
+		await access(CHANGELOG_PATH);
+	} catch {
+		throw new Error(`CHANGELOG.md not found at ${CHANGELOG_PATH}`);
+	}
+
+	const content = await readFile(CHANGELOG_PATH, 'utf8');
+	const lines = content.split('\n');
 	const targetSemVer = getSemVer(version);
+
 	let found = false;
 	const notes: Array<string> = [];
 
@@ -27,8 +35,10 @@ function extractNotes(version: string): string {
 				continue;
 			}
 		}
+
 		if (found) notes.push(line);
 	}
+
 	if (!found) throw new Error(`Release notes for version ${version} not found in CHANGELOG.md`);
 
 	// Trim leading/trailing empty lines for cleanliness
@@ -36,7 +46,7 @@ function extractNotes(version: string): string {
 }
 
 async function main(): Promise<void> {
-	const versionTag = Bun.argv[2];
+	const versionTag = process.argv[2];
 
 	if (!versionTag)
 		throw new Error(
@@ -45,10 +55,9 @@ async function main(): Promise<void> {
 
 	console.log(`Extracting release notes for ${versionTag}...`);
 	const notes = versionTag.includes('-')
-		? 'Development release built for debug purpose, not recommended for daily usage.'
-		: extractNotes(versionTag);
-	await Bun.write(OUTPUT_PATH, notes);
-	Bun.spawnSync({ cmd: ['bun', 'fmt', OUTPUT_PATH] });
+		? 'Development release built for debug purpose, not recommended for real usage.'
+		: await extractNotes(versionTag);
+	await writeFile(OUTPUT_PATH, `${notes}\n`);
 
 	console.log(`Successfully wrote release notes to ${OUTPUT_PATH}`);
 }
@@ -59,3 +68,5 @@ try {
 	console.error('Error:', error instanceof Error ? error.message : error);
 	throw error;
 }
+
+export {};

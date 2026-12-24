@@ -45,7 +45,7 @@ export type PlanningOptions = {
 
 // The "public interface" of a sync
 export type SyncEvents = {
-	syncInitialized: Infras & { match: (path: string) => GlobMatchResult; id: string };
+	syncInitialized: PlanningInternalEvents['planningInitialized'] & { id: string };
 	planningProgress: { progress: Progress; id: string };
 	planningCompleted: { tasks: Array<Task>; id: string; confirm: boolean };
 	executionStarted: { tasks: Array<Task>; id: string };
@@ -55,7 +55,10 @@ export type SyncEvents = {
 
 // The events dispatched by low-level planning and execution, the trigger proxies those events to Sync Events
 export type PlanningInternalEvents = {
-	planningInitialized: Infras & { match: (path: string) => GlobMatchResult };
+	planningInitialized: Infras & {
+		match: (path: string) => GlobMatchResult;
+		excludePaths: (exclude: (path: string) => boolean) => void;
+	};
 	remoteWalkProgress: Progress;
 	planningOutcome: PlanningOutcome;
 };
@@ -137,12 +140,25 @@ export default class Sync {
 			if (isCancelled()) throw syncCancelledError;
 
 			const { record: recordStore, localFs } = infras;
-			const match = prepareGlobMatch(syncStrategy);
-			dispatch?.('planningInitialized', { ...infras, match });
+			const matchStrategy = prepareGlobMatch(syncStrategy);
+			const exclusions: Array<(path: string) => boolean> = [];
+			const isExcluded = (path: string) => exclusions.some((exclude) => exclude(path));
+			const match = (path: string) =>
+				isExcluded(path) ? { strategy: NONE_STRATEGY } : matchStrategy(path);
+			dispatch?.('planningInitialized', {
+				...infras,
+				excludePaths: (exclude) => exclusions.push(exclude),
+				match,
+			});
 
 			const { mapping, recordList } = await list({
 				listLocal: (reporter) => localFs.list('/', reporter),
-				listRecord: () => recordStore.entries(),
+				listRecord: async () => {
+					const records = await recordStore.entries();
+					return exclusions.length
+						? records.filter(([key]) => !isExcluded(key))
+						: records;
+				},
 				listRemote: (reporter) =>
 					remoteLister({
 						...infras,
@@ -152,7 +168,16 @@ export default class Sync {
 						},
 					}),
 				match,
-				postProcess,
+				postProcess: (lists) =>
+					postProcess(
+						exclusions.length
+							? {
+									...lists,
+									local: lists.local.filter(({ key }) => !isExcluded(key)),
+									remote: lists.remote.filter(({ key }) => !isExcluded(key)),
+								}
+							: lists,
+					),
 			});
 			if (isCancelled()) throw syncCancelledError;
 
@@ -299,7 +324,7 @@ async function list({
 	match: (path: string) => GlobMatchResult;
 	postProcess: PostProcess;
 }) {
-	const matchCache = createObj<Dict<GlobMatchResult>>();
+	const matchCache = createObj<Record<string, GlobMatchResult | undefined>>();
 	const cachedMatch = (path: string): GlobMatchResult => {
 		const cache = matchCache[path];
 		if (cache) return cache;

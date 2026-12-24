@@ -38,6 +38,7 @@ export type {
 	IndexedDBStore,
 	MemoryDBStore,
 } from 'uni-kv';
+export { ref } from 'synthkernel';
 export type { Computed, Ref, Hook } from 'synthkernel';
 export type {
 	RecordStat,
@@ -90,13 +91,7 @@ export type {
 } from '@/modules/Registrar';
 export type { CallableOrObjectTree, SettingEntry } from '@/modules/Setting';
 export type { RecordStore } from '@/modules/Storage';
-export type {
-	ModuleMeta,
-	AugmentedModuleMeta,
-	ModuleSource,
-	ModuleSourceConfig,
-	ModuleCtor,
-} from '@/modules/Extensibility';
+export type { ModuleMeta, AugmentedModuleMeta, ModuleCtor } from '@/modules/Extensibility';
 export type {
 	PlanningInternalEvents,
 	PlanningOptions,

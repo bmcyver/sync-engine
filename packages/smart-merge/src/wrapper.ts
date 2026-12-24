@@ -1,4 +1,4 @@
-import isMergeablePath from '@/utils/is-mergeable-path';
+import isMergeablePath from './utils/is-mergeable-path';
 import { binaryToText } from '@repo/shared/binary';
 import type { Binary, FileStat, Fs, IndexedDBStore, MaybePromise } from '@hesprs/sync-engine-sdk';
 

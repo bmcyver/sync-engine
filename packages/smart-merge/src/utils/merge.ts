@@ -1,5 +1,5 @@
 import { documentSplitter } from './splitters';
-import { diffMerge } from '@/diff3';
+import { diffMerge } from '../diff3';
 
 export type MergeSegment = {
 	tokens: Array<string>;

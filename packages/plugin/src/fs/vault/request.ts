@@ -1,7 +1,7 @@
 import { OS } from '@/utils/native';
 import { chunkSize, concurrency } from '@/utils/pipe';
 import { binaryToArrayBuffer, toBinary } from '@repo/shared/binary';
-import { requestNative } from '@repo/shared/e2e-utils.spec';
+import { requestNative } from '@repo/shared/e2e-utils';
 import { basename, isFolder, stripEndSlash } from '@repo/shared/path';
 import createRangeReadStream from '@repo/shared/read-stream';
 import { TFile, TFolder } from 'obsidian';

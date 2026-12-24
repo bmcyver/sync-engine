@@ -1,3 +1,4 @@
+plans
 test-files
 .ignore
 .obsidian
@@ -10,8 +11,6 @@ Sync Engine Logs
 **/node_modules
 **/cache
 **/.env
-modules-signing.key
-harness.tgz
-harness.config.ts
-!packages/plugin/dist
-packages/plugin/dist/**/*.js
+packages/plugin/dist/
+devcontainer
+/.devcontainer/

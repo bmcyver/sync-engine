@@ -3,8 +3,11 @@
 	"compilerOptions": {
 		"jsx": "preserve",
 		"jsxImportSource": "solid-js",
-		"paths": { "@": ["./src"], "@/*": ["./src/*"], "$/*": ["./test/*"] }
+		"paths": {
+			"@hesprs/sync-engine-sdk": ["./src/sdk/index.ts"],
+			"@": ["./src"],
+			"@/*": ["./src/*"]
+		}
 	},
-	"references": [{ "path": "../shared" }],
-	"include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "tsdown.config.ts", "uno.config.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx", "tsdown.config.ts", "uno.config.ts"]
 }

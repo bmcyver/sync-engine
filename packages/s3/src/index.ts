@@ -1,13 +1,13 @@
-import { en, ru, zh, zhTW } from '@/i18n';
-import s3BatchDeleteOptimizer from '@/optimizer';
-import { checkConnection } from '@/s3/check-connection';
-import S3Fs from '@/s3/fs';
-import { sigv4Middleware } from '@/s3/sigv4';
-import s3Setting from '@/setting';
-import { DEFAULT_SETTINGS, validation } from '@/validation';
+import { ko } from './i18n';
+import s3BatchDeleteOptimizer from './optimizer';
+import { checkConnection } from './s3/check-connection';
+import S3Fs from './s3/fs';
+import { sigv4Middleware } from './s3/sigv4';
+import s3Setting from './setting';
+import { DEFAULT_SETTINGS, validation } from './validation';
 import { digOriginal, prefixWrapper } from '@hesprs/sync-engine-sdk';
-import type { S3Translations } from '@/setting';
-import type { S3Settings } from '@/validation';
+import type { S3Translations } from './setting';
+import type { S3Settings } from './validation';
 import type {
 	Binary,
 	Context,
@@ -33,7 +33,7 @@ export type S3DB = MemoryDBDatabase<
 
 export default class S3 {
 	private readonly cleanup: Array<() => void> = [];
-	readonly moduleSettings = DEFAULT_SETTINGS;
+	readonly moduleSettings = structuredClone(DEFAULT_SETTINGS);
 	declare settings: Settings;
 
 	constructor(
@@ -49,10 +49,7 @@ export default class S3 {
 			memoryDB: S3DB;
 		}>,
 	) {
-		ctx.registerI18n('en', en);
-		ctx.registerI18n('zh', zh);
-		ctx.registerI18n('zh-TW', zhTW);
-		ctx.registerI18n('ru', ru);
+		ctx.registerI18n('ko', ko);
 	}
 
 	readonly loadSettings = (data: Record<string, unknown>) => {

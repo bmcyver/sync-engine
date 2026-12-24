@@ -1,3 +1,4 @@
+import { getSyncPanels } from '../file-tree';
 import Entry from './Entry';
 import { Icon } from './icon';
 import Summary from './Summary';
@@ -27,7 +28,9 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 	const [expanded, setExpanded] = createStore<Record<string, boolean>>({});
 	const [now, setNow] = createSignal(Date.now());
 	const touched = new Set<string>();
-	const ids = createMemo(() => Object.keys(ctx.syncs));
+	const { attachmentSync, entries, getSync, listIds } = getSyncPanels(ctx.syncs);
+	const ids = createMemo(listIds);
+	const panel = () => entries[ids()[0]];
 	const timer = window.setInterval(() => setNow(Date.now()), 1000);
 	onCleanup(() => window.clearInterval(timer));
 
@@ -83,7 +86,7 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 			for (const id of touched) if (!currentIds.includes(id)) touched.delete(id);
 		} else {
 			const expandedIds = new Set([
-				...currentIds.filter((id) => !untrack(() => ctx.syncs[id].outcome)),
+				...currentIds.filter((id) => !untrack(() => getSync(id).outcome)),
 				currentIds[0],
 			]);
 			setExpanded(
@@ -101,12 +104,13 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 	return (
 		<div class={VIEW_ROOT}>
 			<Summary
-				onCancel={cancelTasks}
-				onConfirm={confirmTasks}
+				attachmentSync={attachmentSync()}
+				onCancel={() => (panel()?.cancel ?? cancelTasks)()}
+				onConfirm={() => (panel()?.confirm ?? confirmTasks)()}
 				onStartSync={startSync}
-				onStop={stopSync}
-				selection={selection()}
-				stage={stage}
+				onStop={() => (panel()?.cancel ?? stopSync)()}
+				selection={panel()?.selection ?? selection()}
+				stage={() => panel()?.stage ?? stage()}
 				translate={translate}
 			/>
 			<Show
@@ -134,7 +138,8 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 								planningProgress={planningProgress}
 								registerSelection={registerSelection}
 								stage={stage}
-								sync={ctx.syncs[id]}
+								sync={getSync(id)}
+								panel={entries[id]}
 								toggle={() => toggleEntry(id)}
 								translate={translate}
 								triggerRegistry={ctx.triggerRegistry}

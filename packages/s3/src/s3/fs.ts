@@ -87,7 +87,7 @@ export default class S3Fs implements RootFs {
 	private readonly endpoint: string;
 	private readonly bucket: string;
 	private readonly urlStyle: UrlStyle;
-	private readonly metaCache = createObj<Dict<StringKV>>();
+	private readonly metaCache = createObj<Record<string, StringKV | undefined>>();
 
 	constructor(private readonly options: S3FsOptions) {
 		this.endpoint = options.endpoint;

@@ -1,11 +1,11 @@
 {
-	"id": "sync-engine",
+	"id": "sync-engine-forked-by-bmcyver",
 	"name": "Sync Engine",
 	"version": "3.6.1",
 	"minAppVersion": "1.14.0",
 	"authorUrl": "https://hesprs.github.io",
 	"fundingUrl": "https://hesprs.github.io/support",
-	"description": "The extensible vault synchronization engine: Fast · Free · Reliable. Supports WebDAV, S3, Google Drive, and Dropbox.",
-	"author": "Hēsperus",
+	"description": "The extensible vault synchronization engine: Fast · Free · Reliable. Supports S3 and S3-compatible backends.",
+	"author": "bmcyver/Hēsperus",
 	"isDesktopOnly": false
 }

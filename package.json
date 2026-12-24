@@ -3,38 +3,31 @@
 	"version": "0.0.1",
 	"private": true,
 	"license": "MIT",
-	"workspaces": [
-		"./packages/*",
-		"./docs"
-	],
 	"type": "module",
 	"scripts": {
-		"dev:plugin": "cd packages/plugin && bun dev:plugin",
-		"build:plugin": "cd packages/plugin && bun build:plugin",
-		"dev:docs": "cd docs && bun dev:docs",
-		"build:docs": "cd docs && bun build:docs",
-		"dev": "turbo run dev",
-		"compile": "turbo run compile",
-		"ver": "bun scripts/version-bump.ts",
-		"fix": "turbo run fix",
-		"check": "turbo run check",
-		"tests": "turbo run tests"
+		"postinstall": "pnpm --filter @hesprs/sync-engine-sdk run dev",
+		"dev:plugin": "pnpm --dir packages/plugin run dev:plugin",
+		"build:plugin": "pnpm --dir packages/plugin run build:plugin",
+		"dev": "pnpm --dir packages/plugin run dev:plugin",
+		"compile": "pnpm --dir packages/plugin run build:plugin",
+		"ver": "tsx scripts/version-bump.ts",
+		"check": "pnpm -r --if-present run check",
+		"lint": "oxlint packages",
+		"format": "oxfmt --disable-nested-config",
+		"format:check": "oxfmt --check --disable-nested-config"
 	},
 	"devDependencies": {
-		"@obsidian-typings/obsidian-public-latest": "catalog:",
-		"@tsdown/css": "^0.23.10",
-		"@types/bun": "^1.4.5",
-		"obsidian": "catalog:",
-		"oxlint": "^1.98.0",
-		"tsdown": "^0.23.10",
-		"tsrs": "^7.1.0-rc.5",
-		"turbo": "^2.11.17"
-	},
-	"packageManager": "bun@1.4.4",
-	"catalog": {
-		"hash-wasm": "^4.13.0",
-		"uni-kv": "./uni-kv.tgz",
-		"@obsidian-typings/obsidian-public-latest": "^6.65.0",
-		"obsidian": "^1.16.0"
+		"@babel/core": "8.1.5",
+		"@obsidian-typings/obsidian-public-latest": "^6.64.0",
+		"@tsdown/css": "^0.23.8",
+		"@types/node": "^26.6.11",
+		"babel-preset-solid": "1.9.19",
+		"obsidian": "^1.16.0",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"tsdown": "^0.23.8",
+		"tsrs": "7.1.0-beta.tsrs9",
+		"tsx": "^4.23.15",
+		"typescript": "^6.0.3"
 	}
 }

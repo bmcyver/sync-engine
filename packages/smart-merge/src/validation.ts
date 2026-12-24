@@ -1,5 +1,5 @@
 import { returnString } from '@repo/shared/validation';
-import type { MergeOptions } from '@/utils/merge';
+import type { MergeOptions } from './utils/merge';
 import type { ValidationMap } from '@repo/shared/validation';
 
 export type SmartMergeSettings = MergeOptions;

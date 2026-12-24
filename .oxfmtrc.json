@@ -1,0 +1,25 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"printWidth": 100,
+	"tabWidth": 4,
+	"useTabs": true,
+	"endOfLine": "lf",
+	"singleQuote": true,
+	"sortPackageJson": false,
+	"overrides": [
+		{
+			"files": ["*.md", "*.yaml", "*.yml"],
+			"options": { "tabWidth": 2, "useTabs": false }
+		}
+	],
+	"ignorePatterns": [
+		"original/**",
+		"**/node_modules/**",
+		"**/dist/**",
+		"**/public/**",
+		".agents/**",
+		".codex/**",
+		".aws/**",
+		"pnpm-lock.yaml"
+	]
+}

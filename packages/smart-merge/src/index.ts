@@ -1,10 +1,10 @@
-import { en, ru, zh, zhTW } from '@/i18n';
-import smartMergeResolver from '@/resolver';
-import smartMergeSetting from '@/setting';
-import { DEFAULT_SETTINGS, validation } from '@/validation';
-import smartMergeBaseTextWrapper from '@/wrapper';
-import type { SmartMergeTranslations } from '@/i18n';
-import type { SmartMergeSettings } from '@/validation';
+import { ko } from './i18n';
+import smartMergeResolver from './resolver';
+import smartMergeSetting from './setting';
+import { DEFAULT_SETTINGS, validation } from './validation';
+import smartMergeBaseTextWrapper from './wrapper';
+import type { SmartMergeTranslations } from './i18n';
+import type { SmartMergeSettings } from './validation';
 import type {
 	ConflictResolverEntry,
 	Context,
@@ -26,7 +26,7 @@ export type BaseTextStore = IndexedDBStore<string>;
 
 export default class SmartMerge {
 	private readonly cleanup: Array<() => void> = [];
-	readonly moduleSettings = DEFAULT_SETTINGS;
+	readonly moduleSettings = structuredClone(DEFAULT_SETTINGS);
 
 	constructor(
 		private readonly ctx: SelectFromContext<{
@@ -36,15 +36,12 @@ export default class SmartMerge {
 			getNamespace: Context['getNamespace'];
 			registerI18n: (locale: ObsidianLanguageCode, resource: TranslationResource) => void;
 			registerRemoteFsWrapper: (entry: FsWrapperEntry) => () => void;
-			registerLocalFsWrapper: (entry: FsWrapperEntry) => () => void;
+			registerLocalFsWrapper: Context['registerLocalFsWrapper'];
 			registerConflictResolver: (id: string, entry: ConflictResolverEntry) => () => void;
 			registerSetting: (entry: SettingEntry) => () => void;
 		}>,
 	) {
-		ctx.registerI18n('en', en);
-		ctx.registerI18n('zh', zh);
-		ctx.registerI18n('zh-TW', zhTW);
-		ctx.registerI18n('ru', ru);
+		ctx.registerI18n('ko', ko);
 	}
 
 	readonly loadSettings = (data: Record<string, unknown>) => {
@@ -78,11 +75,13 @@ export default class SmartMerge {
 				priority: 20_098,
 			}),
 			registerLocalFsWrapper({
-				apply: (fs) =>
-					smartMergeBaseTextWrapper(
+				apply: (fs, remoteFs) => {
+					if (!remoteFs) return;
+					return smartMergeBaseTextWrapper(
 						fs,
-						indexedDB.getStore(`base-text-${getNamespace(fs)}`),
-					),
+						indexedDB.getStore(`base-text-${getNamespace(fs, remoteFs)}`),
+					);
+				},
 				priority: 20_098,
 			}),
 			registerConflictResolver('smartMerge', {

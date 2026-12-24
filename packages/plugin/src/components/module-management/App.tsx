@@ -1,205 +1,141 @@
-import CodeInputModal from '../CodeInputModal';
-import Card from './Card';
-import { MODULE_EXTENSION } from '@/modules/Extensibility';
-import { ExtraButtonComponent, Menu, Notice, prepareFuzzySearch, SearchComponent } from 'obsidian';
-import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js';
-import { compare } from 'verkit';
-import type { ModuleManagementContext } from '.';
+import type { SearchResult } from 'obsidian';
+import { prepareFuzzySearch } from 'obsidian';
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { AugmentedModuleMeta } from '@/modules/Extensibility';
 import type { MaybePromise } from '@/types';
-import type { MenuItem, SearchResult } from 'obsidian';
-
-const ALTERNATIVE_MODULE_EXTENSION = '.mjs';
-
-type MergedMeta = {
-	canonical: AugmentedModuleMeta;
-	installed?: AugmentedModuleMeta;
-	upstream?: AugmentedModuleMeta;
-};
+import type { ModuleManagementContext, ModuleManagementHooks, PendingAction } from './index';
+import Card from './Card';
 
 export default function App(props: {
-	el: Element;
 	ctx: ModuleManagementContext;
+	hooks: ModuleManagementHooks;
 	isUnmounted: () => boolean;
 }) {
 	const t = props.ctx.translate;
-	const [sourceModules, setSourceModules] = createSignal<Array<AugmentedModuleMeta>>([]);
+	const [availableModules, setAvailableModules] = createSignal<Array<AugmentedModuleMeta>>([]);
+	const [installedModules, setInstalledModules] = createSignal<
+		Record<string, AugmentedModuleMeta>
+	>({});
+	const [loadedIds, setLoadedIds] = createSignal<Set<string>>(new Set());
 	const [query, setQuerySignal] = createSignal('');
-	const [showInstalledOnly, setShowInstalledOnlySignal] = createSignal(false);
 	const [hasLoaded, setHasLoaded] = createSignal(false);
 	const [isLoading, setIsLoading] = createSignal(false);
-	const [isPluginOutdated, setIsPluginOutdated] = createSignal(props.ctx.pluginOutdated);
+	const [pendingByName, setPendingByName] = createSignal<
+		Record<string, PendingAction | undefined>
+	>({});
 
-	const refreshSources = async (manual = false) => {
-		if (props.isUnmounted() || isLoading()) return;
+	const syncSnapshots = () => {
+		if (props.isUnmounted()) return;
+		setInstalledModules(Object.fromEntries(props.ctx.discoveredModules));
+		setLoadedIds(new Set(props.ctx.loadedModules.keys()));
+	};
+
+	const refreshModules = async () => {
+		if (props.isUnmounted()) return;
 		setIsLoading(true);
 		try {
-			const modules = await props.ctx.fetchSources(manual);
+			const seen = new Set<string>();
+			const modules = (await props.ctx.listModules()).filter(({ id }) => {
+				if (seen.has(id)) return false;
+				seen.add(id);
+				return true;
+			});
 			if (props.isUnmounted()) return;
-			setSourceModules(modules);
+			setAvailableModules(modules);
+			syncSnapshots();
 			setHasLoaded(true);
-			setIsPluginOutdated(props.ctx.pluginOutdated);
 		} finally {
 			if (!props.isUnmounted()) setIsLoading(false);
 		}
 	};
 
-	const mergedModules = createMemo<Record<string, MergedMeta>>(() => {
-		const installedMeta = props.ctx.solidifiedModules;
-		const sourceMap: Dict<Array<AugmentedModuleMeta>> = {};
-		for (const module of sourceModules()) {
-			let existing = sourceMap[module.id];
-			if (!existing) {
-				existing = [];
-				sourceMap[module.id] = existing;
-			}
-			existing.push(module);
-		}
-		const result: Record<string, MergedMeta> = {};
-		for (const id of new Set([...Object.keys(sourceMap), ...Object.keys(installedMeta)])) {
-			const installed = installedMeta[id];
-			const sourceMapModules = sourceMap[id];
-			const upstream = sourceMapModules
-				? installed
-					? sourceMapModules.find(({ source }) => source === installed.source)
-					: sourceMapModules.reduce((max, cur) =>
-							compare(cur.version, max.version) === 1 ? cur : max,
-						)
-				: undefined;
-			const canonical = installed ?? upstream;
-			result[id] = { canonical, installed, upstream };
-		}
-		return result;
-	});
+	const mergedModules = createMemo<Array<AugmentedModuleMeta>>(() =>
+		mergeModules(availableModules(), installedModules()),
+	);
 
-	const visibleIds = createMemo<Array<string>>(() => {
-		const entries = Object.entries(mergedModules()).filter(
-			([, meta]) => !showInstalledOnly() || Boolean(meta.installed),
-		);
+	const visibleModules = createMemo<Array<AugmentedModuleMeta>>(() => {
 		const normalizedQuery = query().trim();
-		if (!normalizedQuery)
-			return entries.sort(([a], [b]) => a.localeCompare(b)).map(([id]) => id);
+		const filtered = mergedModules();
+
+		if (!normalizedQuery) return filtered.sort(sortModulesAlphabetically);
+
 		const match = prepareFuzzySearch(normalizedQuery);
-		return entries
-			.map(([id, meta]) => ({ id, score: getModuleScore(match, meta.canonical) }))
-			.filter((entry): entry is { id: string; score: number } => entry.score !== undefined)
-			.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-			.map(({ id }) => id);
+		return filtered
+			.map((module) => ({ module, score: getModuleScore(match, module) }))
+			.filter(
+				(entry): entry is { module: AugmentedModuleMeta; score: number } =>
+					entry.score !== undefined,
+			)
+			.sort((a, b) => b.score - a.score || sortModulesAlphabetically(a.module, b.module))
+			.map(({ module }) => module);
 	});
 
-	createEffect(() => {
-		if (isLoading()) props.el.addClass('is-loading');
-		else props.el.removeClass('is-loading');
+	const runAction = async (id: string, action: PendingAction, op: () => MaybePromise<void>) => {
+		if (props.isUnmounted()) return;
+		setPendingByName((current) => ({ ...current, [id]: action }));
+		try {
+			await op();
+			syncSnapshots();
+		} finally {
+			if (!props.isUnmounted())
+				setPendingByName((current) => ({
+					...current,
+					[id]: undefined,
+				}));
+		}
+	};
+
+	const unsubscribeQuery = props.hooks.onQuery.subscribe((nextQuery) =>
+		setQuerySignal(nextQuery),
+	);
+
+	onCleanup(() => {
+		unsubscribeQuery();
 	});
 
-	onMount(() => void refreshSources());
+	onMount(() => {
+		syncSnapshots();
+		void refreshModules();
+	});
 
 	return (
-		<>
-			<div
-				class="se-flex se-items-center se-gap-2 se-py-4"
-				ref={(controls) => {
-					new SearchComponent(controls)
-						.setPlaceholder(t('searchModules'))
-						.onChange(setQuerySignal)
-						.setClass('se-grow').inputEl.spellcheck = false;
-					const menu = new Menu()
-						.addItem((item) =>
-							item
-								.setIcon('hard-drive-download')
-								.setTitle(t('showInstalledOnly'))
-								.setChecked(showInstalledOnly())
-								.onClick(() => {
-									setShowInstalledOnlySignal(!showInstalledOnly());
-									item.setChecked(showInstalledOnly());
-								}),
-						)
-						.addItem((item) =>
-							pickFile(
-								item.setIcon('package').setTitle(t('installModuleFromFile')),
-								async (fileObj) => {
-									if (
-										!fileObj.name.endsWith(MODULE_EXTENSION) &&
-										!fileObj.name.endsWith(ALTERNATIVE_MODULE_EXTENSION)
-									) {
-										new Notice(t('moduleExtensionWarning'));
-										return;
-									}
-									const { name } = await fileObj
-										.text()
-										.then(props.ctx.installModuleFromCode);
-									new Notice(t('moduleXInstalled', name));
-								},
-							),
-						)
-						.addItem((item) =>
-							item
-								.setIcon('code-xml')
-								.setTitle(t('installModuleFromCode'))
-								.onClick(() =>
-									new CodeInputModal(props.ctx, async (code) => {
-										const { name } =
-											await props.ctx.installModuleFromCode(code);
-										new Notice(t('moduleXInstalled', name));
-									}).open(),
-								),
-						)
-						.addItem((item) =>
-							item
-								.setIcon('rotate-cw')
-								.setTitle(t('refreshSources'))
-								.onClick(() => refreshSources(true)),
-						);
-
-					new ExtraButtonComponent(controls)
-						.setIcon('settings')
-						.extraSettingsEl.onClickEvent((event) => menu.showAtMouseEvent(event));
-				}}
-			/>
-			<div class="se-flex se-flex-col se-gap-3 se-pb-1">
-				<Show
-					when={visibleIds().length}
-					fallback={
-						<div class="se-flex se-min-h-40 se-items-center se-justify-center se-rounded-md se-border se-border-[--background-modifier-border] se-px-4 se-py-6 se-text-center se-text-[--text-muted] se-bg-[--background-primary-alt]">
-							{getEmptyStateText({
-								hasLoaded: hasLoaded(),
-								isLoading: isLoading(),
-								query: query(),
-								showInstalledOnly: showInstalledOnly(),
-								translate: t,
-							})}
-						</div>
-					}
+		<div class="se-flex se-flex-col se-gap-3 se-pb-1">
+			<Show
+				when={visibleModules().length > 0}
+				fallback={
+					<div class="se-flex se-min-h-40 se-items-center se-justify-center se-rounded-md se-border se-border-[--background-modifier-border] se-px-4 se-py-6 se-text-center se-text-[--text-muted] se-bg-[--background-primary-alt]">
+						{getEmptyStateText({
+							hasLoaded: hasLoaded(),
+							isLoading: isLoading(),
+							query: query(),
+							translate: t,
+						})}
+					</div>
+				}
+			>
+				<div
+					class="se-grid se-gap-3"
+					style={{
+						'grid-template-columns': 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
+					}}
 				>
-					<div
-						class="se-grid se-gap-3"
-						style={{
-							'grid-template-columns':
-								'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
-						}}
-					>
-						<For each={visibleIds()}>
-							{(id) => {
-								const get = () => mergedModules()[id];
-								return (
-									<Card
-										ctx={props.ctx}
-										upstream={get().upstream}
-										canonical={get().canonical}
-										installed={get().installed}
-									/>
-								);
-							}}
-						</For>
-					</div>
-				</Show>
-				<Show when={isPluginOutdated()}>
-					<div class="se-text-center se-text-[--text-faint] se-mt-4">
-						{props.ctx.translate('someModulesHidden')}
-					</div>
-				</Show>
-			</div>
-		</>
+					<For each={visibleModules()}>
+						{(module) => (
+							<Card
+								ctx={props.ctx}
+								installedMeta={installedModules()[module.id]}
+								isLoaded={loadedIds().has(module.id)}
+								module={module}
+								pendingAction={pendingByName()[module.id]}
+								runAction={(action, op) => {
+									void runAction(module.id, action, op);
+								}}
+							/>
+						)}
+					</For>
+				</div>
+			</Show>
+		</div>
 	);
 }
 
@@ -207,12 +143,10 @@ function getEmptyStateText(ctx: {
 	hasLoaded: boolean;
 	isLoading: boolean;
 	query: string;
-	showInstalledOnly: boolean;
 	translate: ModuleManagementContext['translate'];
 }) {
 	if (ctx.isLoading && !ctx.hasLoaded) return ctx.translate('loadingModules');
 	if (ctx.query.trim()) return ctx.translate('noMatchingModulesFound');
-	if (ctx.showInstalledOnly) return ctx.translate('noInstalledModulesFound');
 	return ctx.translate('noModulesAvailable');
 }
 
@@ -225,15 +159,16 @@ function getModuleScore(match: (text: string) => SearchResult | null, module: Au
 	return (nameScore ?? 0) + (descriptionScore ?? 0);
 }
 
-function pickFile({ dom }: MenuItem, handler: (file: File) => MaybePromise<void>) {
-	dom.addClass('se-relative');
-	dom.createEl('input', {
-		attr: { accept: '.js,.mjs', title: '' },
-		cls: 'se-absolute se-inset-0 se-opacity-0',
-		type: 'file',
-	}).addEventListener('change', (e) => {
-		const file = (e.target as HTMLInputElement).files?.[0];
-		if (!file) return;
-		void handler(file);
-	});
+function mergeModules(
+	sourceModules: Array<AugmentedModuleMeta>,
+	installedModules: Record<string, AugmentedModuleMeta>,
+): Array<AugmentedModuleMeta> {
+	const merged = new Map<string, AugmentedModuleMeta>();
+	for (const module of sourceModules) merged.set(module.id, module);
+	for (const module of Object.values(installedModules)) merged.set(module.id, module);
+	return [...merged.values()];
+}
+
+function sortModulesAlphabetically(a: AugmentedModuleMeta, b: AugmentedModuleMeta) {
+	return a.name.localeCompare(b.name);
 }

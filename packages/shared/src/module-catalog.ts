@@ -1,9 +1,11 @@
-import catalog from '../../../modules.json';
+import modules from '../../../modules.json' with { type: 'json' };
 
 type ModuleMeta = Partial<
 	Record<'name' | 'icon' | 'description' | 'source' | 'version' | 'readme', string>
 > & { id: string };
 
-export default catalog.modules.map((module): ModuleMeta =>
-	Object.assign(module, { source: 'https://sync.consensia.cc/modules.json' }),
-);
+// Build-time metadata only; runtime constructors come from bundled-modules.ts.
+export default modules.map((module): ModuleMeta => ({
+	...module,
+	source: 'sync-engine:bundled',
+}));

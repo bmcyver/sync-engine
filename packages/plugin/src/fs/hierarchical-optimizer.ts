@@ -49,7 +49,7 @@ export default function hierarchicalOptimizer({ atoms, executeAtom }: OptimizerI
 			if (umbrella) umbrellas.set(atom, umbrella);
 		}
 
-	const creators = createObj<Dict<InputAtom>>();
+	const creators = createObj<Record<string, InputAtom | undefined>>();
 	for (const atom of atoms) {
 		const { write } = pathsOf(atom);
 		if (write) creators[write] = atom;

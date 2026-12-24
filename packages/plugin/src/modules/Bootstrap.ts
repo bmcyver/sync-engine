@@ -1,4 +1,4 @@
-import en from '@/en';
+import ko from '@/ko';
 import {
 	asymmetricStorageWrapper,
 	cancellationMiddleware,
@@ -127,7 +127,7 @@ export default class Bootstrap {
 		},
 	) {
 		const { registerI18n } = ctx;
-		registerI18n('en', en);
+		registerI18n('ko', ko);
 	}
 
 	readonly start = () => {

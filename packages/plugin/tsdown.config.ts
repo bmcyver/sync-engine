@@ -1,9 +1,12 @@
 import UnoCSS from '@unocss/postcss';
 import postcssMergeRules from 'postcss-merge-rules';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'tsdown';
-import solid from 'unplugin-solid/rolldown';
+import solidBuild from '../../scripts/solid-build.ts';
 
 const buildingPlugin = process.env.BUILD === 'plugin';
+const dtsPass = process.env.PASS === 'dts';
+const sdkEntry = fileURLToPath(new URL('./src/sdk/index.ts', import.meta.url));
 
 const sharedConfig = defineConfig({
 	deps: { neverBundle: ['obsidian'], onlyBundle: false },
@@ -27,6 +30,7 @@ const pluginConfig = defineConfig({
 	inputOptions: {
 		platform: 'browser',
 		resolve: {
+			alias: { '@hesprs/sync-engine-sdk': sdkEntry },
 			aliasFields: [['browser']],
 			conditionNames: ['browser'],
 			mainFields: ['browser', 'module', 'main'],
@@ -35,19 +39,21 @@ const pluginConfig = defineConfig({
 	outDir: '../../dist',
 	outputOptions: { codeSplitting: false },
 	// Fixes SolidJS cannot attach eventListeners to elements existing on another window
-	plugins: [solid({ solid: { delegateEvents: false } })],
-	target: ['es2022', 'chrome98'],
+	plugins: [solidBuild()],
+	target: 'chrome150',
+	treeshake: { manualPureFunctions: ['Mutex'] }, // Removes the dead Mutexes in hash-wasm
 });
 
-const sdkEntry = {
-	dev: 'src/sdk/dev.ts',
-	index: 'src/sdk/index.ts',
-	'tsdown-plugin': 'src/sdk/tsdown-plugin.ts',
-};
-
-const sdkConfig = defineConfig([
-	{ ...sharedConfig, clean: true, dts: { dtsOnly: true, generator: 'tsrs' }, entry: sdkEntry },
-	{ ...sharedConfig, clean: false, dts: false, entry: sdkEntry, unbundle: true },
-]);
+const sdkConfig = defineConfig({
+	...sharedConfig,
+	clean: dtsPass,
+	dts: dtsPass ? { eager: true } : false,
+	entry: {
+		dev: 'src/sdk/dev.ts',
+		index: 'src/sdk/index.ts',
+		'tsdown-plugin': 'src/sdk/tsdown-plugin.ts',
+	},
+	unbundle: !dtsPass,
+});
 
 export default buildingPlugin ? pluginConfig : sdkConfig;

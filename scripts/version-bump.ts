@@ -1,6 +1,7 @@
-import man from '../manifest.json';
-import pkg from '../packages/plugin/package.json';
-import versions from '../versions.json';
+import { writeFile } from 'node:fs/promises';
+import man from '../manifest.json' with { type: 'json' };
+import pkg from '../packages/plugin/package.json' with { type: 'json' };
+import versions from '../versions.json' with { type: 'json' };
 
 const { version, minAppVersion } = man;
 
@@ -8,8 +9,6 @@ const { version, minAppVersion } = man;
 pkg.version = version;
 
 await Promise.all([
-	Bun.write('versions.json', JSON.stringify(versions, undefined, '\t')),
-	Bun.write('packages/plugin/package.json', JSON.stringify(pkg, undefined, '\t')),
+	writeFile('versions.json', `${JSON.stringify(versions, undefined, '\t')}\n`),
+	writeFile('packages/plugin/package.json', `${JSON.stringify(pkg, undefined, '\t')}\n`),
 ]);
-
-Bun.spawnSync({ cmd: ['bun', 'fmt', 'versions.json', 'packages/plugin/package.json'] });

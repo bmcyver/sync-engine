@@ -1,4 +1,4 @@
-export type { General } from '@repo/shared/e2e-utils.spec';
+export type { General } from '@repo/shared/e2e-utils';
 export type { Binary } from '@repo/shared/binary';
 
 export type MaybePromise<T> = Promise<T> | T;

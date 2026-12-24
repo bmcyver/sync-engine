@@ -52,7 +52,6 @@ const validation: ValidationMap<Settings> = {
 	maxFileSize: (data) => validateTogglableValue(data, true),
 	maxRequestConcurrency: (data) => validateTogglableValue(data, true, true),
 	minRequestInterval: validateTogglableValue,
-	moduleAutoUpdate: returnBoolean,
 	modules: (data) => {
 		if (!isObject(data)) return;
 		for (const [k, v] of Object.entries(data)) if (!isObject(v)) delete data[k];
