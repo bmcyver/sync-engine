@@ -97,8 +97,10 @@ export default class AttachmentOffload extends Component {
 		const label = this.ctx.translate('attachmentOffloadSync');
 		const run = () =>
 			void this.execute('sync', (ctx, result) => cleanAttachments(ctx, result, 'both'));
-		this.panels.setAttachmentSync({ label, run });
-		this.register(() => this.panels.setAttachmentSync(undefined));
+		this.panels.attachmentSync = run;
+		this.register(() => {
+			if (this.panels.attachmentSync === run) this.panels.attachmentSync = undefined;
+		});
 		this.addCommand({
 			checkCallback: this.whenIdle(run),
 			icon: 'refresh-cw',

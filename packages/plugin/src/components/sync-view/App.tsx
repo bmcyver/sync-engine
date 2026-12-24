@@ -3,6 +3,7 @@ import Entry from './Entry';
 import { Icon } from './icon';
 import Summary from './Summary';
 import { solidifyRef } from '@/components/utils';
+import { Notice } from 'obsidian';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import type { SyncViewContext } from '.';
@@ -28,7 +29,8 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 	const [expanded, setExpanded] = createStore<Record<string, boolean>>({});
 	const [now, setNow] = createSignal(Date.now());
 	const touched = new Set<string>();
-	const { attachmentSync, entries, getSync, listIds } = getSyncPanels(ctx.syncs);
+	const panels = getSyncPanels(ctx.syncs);
+	const { entries, getSync, listIds } = panels;
 	const ids = createMemo(listIds);
 	const panel = () => entries[ids()[0]];
 	const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -46,6 +48,10 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 	const cancelTasks = () => {
 		const id = ids()[0];
 		if (id) ctx.dispatch('tasksConfirmed', 'cancelled');
+	};
+	const startAttachmentSync = () => {
+		if (panels.attachmentSync) panels.attachmentSync();
+		else new Notice(translate('attachmentOffloadUnavailable'));
 	};
 	const startSync = () => {
 		void ctx.requestSync('manual');
@@ -104,9 +110,9 @@ export default function App(props: { ctx: SyncViewContext }): JSX.Element {
 	return (
 		<div class={VIEW_ROOT}>
 			<Summary
-				attachmentSync={attachmentSync()}
 				onCancel={() => (panel()?.cancel ?? cancelTasks)()}
 				onConfirm={() => (panel()?.confirm ?? confirmTasks)()}
+				onStartAttachmentSync={startAttachmentSync}
 				onStartSync={startSync}
 				onStop={() => (panel()?.cancel ?? stopSync)()}
 				selection={panel()?.selection ?? selection()}

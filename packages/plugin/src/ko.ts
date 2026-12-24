@@ -1,3 +1,4 @@
+import { ko as attachmentKo } from '../../attachment-offload/src/i18n';
 import type { Translations } from '@';
 
 const ko = {
@@ -43,6 +44,9 @@ const ko = {
 	avoidAutoSyncWhenOffline: '오프라인 상태에서 자동 동기화 건너뛰기',
 	avoidAutoSyncWhenOfflineDescription:
 		'인터넷에 연결되어 있지 않으면 수동 동기화를 제외한 동기화를 알림 없이 건너뜁니다.',
+	attachmentOffloadSync: attachmentKo.attachmentOffloadSync,
+	attachmentOffloadUnavailable:
+		'첨부 파일 동기화를 사용할 수 없습니다. 모듈 관리에서 Attachment Offload가 활성화되어 있는지 확인하세요.',
 	awaitingConfirmation: '확인 대기 중',
 	backend: '저장소 백엔드',
 	backendNotInstalled: (backend) => `“${backend}” 저장소 백엔드가 설치되어 있지 않습니다.`,

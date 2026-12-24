@@ -1,5 +1,5 @@
 import ConfirmBody from '../sync-view/ConfirmBody';
-import { createEffect, createSignal, untrack } from 'solid-js';
+import { createEffect, untrack } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import type { SyncViewTranslations } from '../sync-view';
@@ -7,8 +7,6 @@ import type { SelectionApi, SyncEntryState } from '../sync-view/types';
 import type { Translate } from '@/modules/I18n';
 import type { SyncStats } from '@/modules/SyncView';
 import type { Task } from '@/sync';
-
-export type AttachmentSyncAction = { label: string; run: () => void };
 
 export type SyncPanel = {
 	sync: SyncStats;
@@ -24,11 +22,10 @@ export type SyncPanel = {
 
 // Keep module history scoped to the engine's store without changing its sync logs.
 function createPanels(syncs: Record<string, SyncStats>) {
-	const [attachmentSync, setAttachmentSync] = createSignal<AttachmentSyncAction>();
 	const [entries, setEntries] = createStore<Record<string, SyncPanel>>({});
 	const getSync = (id: string) => entries[id]?.sync ?? syncs[id];
 	return {
-		attachmentSync,
+		attachmentSync: undefined as (() => void) | undefined,
 		entries,
 		getSync,
 		listIds: () => {
@@ -47,7 +44,6 @@ function createPanels(syncs: Record<string, SyncStats>) {
 					delete draft[id];
 				}),
 			),
-		setAttachmentSync,
 		update: (panel: SyncPanel) =>
 			setEntries(
 				produce((draft) => {

@@ -20,6 +20,8 @@ export type TaskCounts = {
 };
 
 export type SyncViewTranslations = {
+	attachmentOffloadSync: string;
+	attachmentOffloadUnavailable: string;
 	cancel: string;
 	confirm: string;
 	justNow: string;
