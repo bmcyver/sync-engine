@@ -18,16 +18,16 @@
 	},
 	"devDependencies": {
 		"@babel/core": "8.1.5",
-		"@obsidian-typings/obsidian-public-latest": "^6.64.0",
-		"@tsdown/css": "^0.23.8",
-		"@types/node": "^26.6.11",
+		"@obsidian-typings/obsidian-public-latest": "^6.68.0",
+		"@tsdown/css": "^0.23.11",
+		"@types/node": "^26.6.12",
 		"babel-preset-solid": "1.9.19",
 		"obsidian": "^1.16.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
-		"tsdown": "^0.23.8",
+		"tsdown": "^0.23.11",
 		"tsrs": "7.1.0-beta.tsrs9",
-		"tsx": "^4.23.15",
+		"tsx": "^4.23.16",
 		"typescript": "^6.0.3"
 	}
 }

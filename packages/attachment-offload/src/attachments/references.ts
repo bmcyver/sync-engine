@@ -1,5 +1,5 @@
 import { getFrontMatterInfo, getLinkpath, normalizePath, parseYaml } from 'obsidian';
-import { decodeBase64Url, encodeBase64Url, encodeHex, toBinary } from '../../../shared/src/binary';
+import { encodeHex } from '../../../shared/src/binary';
 import { sha256 } from '../../../shared/src/crypto';
 import type { Binary } from '@hesprs/sync-engine-sdk';
 import type { CachedMetadata } from 'obsidian';
@@ -71,7 +71,7 @@ export function findNoteReferences(
 	// Public metadata does not guarantee external-URL indexing. Recognize only
 	// this module's emitted link syntax, rather than parsing Markdown ourselves.
 	const tokens =
-		/`+|<!--|%%|!?\[(?:\\.|[^\]\\\r\n])*\]\((?<target>https?:\/\/[^\s<>]*?#seio=[A-Za-z0-9_-]+)\)/gu;
+		/`+|<!--|%%|!?\[(?:\\.|[^\]\\\r\n])*\]\((?<target>https?:\/\/[^\s<>#()]+#seio=[0-3](?!\/)[^\s<>#()]+)\)/gu;
 	tokens.lastIndex = info.contentStart;
 	const excluded = (cache.sections ?? []).filter(
 		({ type }) => type === 'code' || type === 'comment',
@@ -131,7 +131,10 @@ export function findNoteReferences(
 		}
 		visitPropertyStrings(frontmatter, (raw, property) => {
 			const wiki = /^!?\[\[(?<target>[^\]\r\n]+)\]\]$/u.exec(raw)?.groups?.target;
-			if (wiki === undefined && !/^https?:\/\/[^\s<>]+#seio=[A-Za-z0-9_-]+$/u.test(raw))
+			if (
+				wiki === undefined &&
+				!/^https?:\/\/[^\s<>#()]+#seio=[0-3](?!\/)[^\s<>#()]+$/u.test(raw)
+			)
 				return;
 			references.push({
 				embed: raw.startsWith('!'),
@@ -175,41 +178,62 @@ function validateMetadata({ type, subpath, alias }: AttachmentMetadata) {
 		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
 }
 
+// Keep Unicode and directory separators readable in the Markdown source.
+function encodePart(text: string): string {
+	return text
+		.replaceAll(/[\s\p{Cc}"#%&+,<=>?[\]\\`{|}]/gu, encodeURIComponent)
+		.replaceAll('(', '%28')
+		.replaceAll(')', '%29')
+		.replaceAll("'", '%27');
+}
+
 export function encodeReference(metadata: AttachmentMetadata): string {
 	validateMetadata(metadata);
 	const { resolvedPath, type, subpath, alias } = metadata;
-	const fields: Array<string | number> = [resolvedPath, type];
-	if (subpath || alias !== undefined) fields.push(subpath);
-	if (alias !== undefined) fields.push(alias);
-	const encoded = encodeBase64Url(toBinary(JSON.stringify(fields)));
+	const params: Array<string> = [];
+	if (subpath)
+		params.push(
+			/^#page=\d+$/u.test(subpath) ? subpath.slice(1) : `subpath=${encodePart(subpath)}`,
+		);
+	if (alias !== undefined) params.push(`alias=${encodePart(alias)}`);
+	const encoded = `${type}${encodePart(resolvedPath)}${params.length ? `?${params.join('&')}` : ''}`;
 	if (encoded.length > 65_536) throw new Error('첨부 파일 복원 정보가 너무 큽니다.');
 	return encoded;
 }
 
 /**
- * #seio= v3: UTF-8 JSON을 Base64URL(패딩 없음)로 인코딩한다. 버전 필드는 없다.
- * [보관함 경로, 유형, subpath?, 별칭?] — 0 위키 링크, 1 위키 임베드,
- * 2 Markdown 링크, 3 Markdown 임베드. subpath는 #을 포함한다(예: #page=4).
- * 본문 alt와 크기는 현재 링크에서 읽는다. URL만 남는 YAML 속성에 한해
- * 별칭을 네 번째 필드에 저장하며, 이때 subpath가 없으면 빈 문자열을 쓴다.
+ * #seio={한 자리 유형}{보관함 경로} 뒤에 필요한 매개변수만 붙인다. 버전과 CRC는 없다.
+ * 0 위키 링크, 1 위키 임베드, 2 Markdown 링크, 3 Markdown 임베드.
+ * 예) #seio=1첨부/사진.png, #seio=3자료/문서.pdf?page=4
+ * #page=N은 page=N으로, 다른 하위 경로는 #을 포함한 subpath 값으로 저장한다.
+ * 본문 alt와 크기는 현재 링크에서 읽고, URL만 남는 YAML 속성만 alias를 쓴다.
+ * 구분 문자와 공백은 퍼센트 인코딩하며, 필드를 나눈 뒤 한 번씩 디코딩한다.
  */
 export function decodeReference(encoded: string): AttachmentMetadata {
-	if (!/^[A-Za-z0-9_-]{1,65536}$/u.test(encoded))
-		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
-	const value: unknown = JSON.parse(
-		new TextDecoder('utf-8', { fatal: true }).decode(decodeBase64Url(encoded)),
-	);
-	const fields: Array<unknown> = Array.isArray(value) ? value : [];
-	const [resolvedPath, type, subpath = '', alias] = fields;
-	if (
-		fields.length > 4 ||
-		typeof resolvedPath !== 'string' ||
-		(type !== 0 && type !== 1 && type !== 2 && type !== 3) ||
-		typeof subpath !== 'string' ||
-		(alias !== undefined && typeof alias !== 'string')
-	)
-		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
-	const metadata: AttachmentMetadata = { alias, resolvedPath, subpath, type };
+	const invalid = '잘못된 첨부 파일 복원 정보입니다.';
+	if (!encoded || encoded.length > 65_536) throw new Error(invalid);
+	const type = Number(encoded[0]);
+	if (type !== 0 && type !== 1 && type !== 2 && type !== 3) throw new Error(invalid);
+	const [path, query, extra] = encoded.slice(1).split('?');
+	if (!path || path.startsWith('/') || extra !== undefined || /[\s#()<>]/u.test(encoded))
+		throw new Error(invalid);
+	const metadata: AttachmentMetadata = {
+		resolvedPath: decodeURIComponent(path),
+		subpath: '',
+		type,
+	};
+	if (query !== undefined)
+		for (const param of query.split('&')) {
+			const [key, raw, rest] = param.split('=');
+			if (raw === undefined || rest !== undefined) throw new Error(invalid);
+			const value = decodeURIComponent(raw);
+			if (key === 'page' && !metadata.subpath && /^\d+$/u.test(value))
+				metadata.subpath = `#page=${value}`;
+			else if (key === 'subpath' && !metadata.subpath && value.startsWith('#'))
+				metadata.subpath = value;
+			else if (key === 'alias' && metadata.alias === undefined) metadata.alias = value;
+			else throw new Error(invalid);
+		}
 	validateMetadata(metadata);
 	return metadata;
 }

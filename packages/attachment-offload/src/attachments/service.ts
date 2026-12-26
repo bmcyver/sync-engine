@@ -118,7 +118,10 @@ function restoreTarget(reference: AttachmentReference, configDir: string) {
 	if (!isRemoteReference(reference.target) || !reference.target.includes('#seio=')) return;
 	const url = new URL(reference.target);
 	if (!url.hash.startsWith('#seio=')) return;
-	const decoded = decodeReference(url.hash.slice('#seio='.length));
+	// URL.hash percent-encodes Unicode. Read the original fragment for the length limit.
+	const decoded = decodeReference(
+		reference.target.slice(reference.target.indexOf('#') + '#seio='.length),
+	);
 	const path = attachmentPath(decoded, configDir);
 	const encoded = url.pathname.slice(url.pathname.lastIndexOf('/.seio-assets/') + 1);
 	const key = decodeURIComponent(encoded);

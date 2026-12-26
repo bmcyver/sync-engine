@@ -190,7 +190,7 @@ class AttachmentScanner extends Component {
 					// metadata cache has not caught up. False positives only retain files.
 					const localText = decodeEscapes(
 						searchable.replaceAll(
-							/!?\[(?:\\.|[^\]\\\r\n])*\]\(https?:\/\/[^\s<>]*\/\.seio-assets\/[a-f0-9]{64}[^\s<>#]*#seio=[A-Za-z0-9_-]+\)/gu,
+							/(?:!?\[(?:\\.|[^\]\\\r\n])*\]\()?https?:\/\/[^\s<>#()]*\/\.seio-assets\/[a-f0-9]{64}[^\s<>#()]*#seio=[0-3](?!\/)[^\s<>#()"'[\]{},|]+\)?/gu,
 							'',
 						),
 					);
