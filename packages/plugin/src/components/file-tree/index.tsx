@@ -1,12 +1,10 @@
 import ConfirmBody from '../sync-view/ConfirmBody';
 import { createEffect, untrack } from 'solid-js';
-import { createStore, produce } from 'solid-js/store';
+import { createStore, reconcile } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import type { SyncViewTranslations } from '../sync-view';
 import type { SelectionApi, SyncEntryState } from '../sync-view/types';
-import type { Translate } from '@/modules/I18n';
-import type { SyncStats } from '@/modules/SyncView';
-import type { Task } from '@/sync';
+import type { SyncOutcome, SyncStats, Task, TaskResult, Translate } from '@hesprs/sync-engine-sdk';
 
 export type SyncPanel = {
 	sync: SyncStats;
@@ -22,7 +20,7 @@ export type SyncPanel = {
 
 // Keep module history scoped to the engine's store without changing its sync logs.
 function createPanels(syncs: Record<string, SyncStats>) {
-	const [entries, setEntries] = createStore<Record<string, SyncPanel>>({});
+	const [entries, setEntries] = createStore<Partial<Record<string, SyncPanel>>>({});
 	const getSync = (id: string) => entries[id]?.sync ?? syncs[id];
 	return {
 		attachmentSync: undefined as (() => void) | undefined,
@@ -38,22 +36,37 @@ function createPanels(syncs: Record<string, SyncStats>) {
 				),
 			);
 		},
-		remove: (id: string) =>
-			setEntries(
-				produce((draft) => {
-					delete draft[id];
-				}),
-			),
-		update: (panel: SyncPanel) =>
-			setEntries(
-				produce((draft) => {
-					const replacing = Object.hasOwn(draft, panel.sync.id);
-					draft[panel.sync.id] = panel;
-					if (replacing) return;
-					const ids = Object.keys(draft);
-					if (ids.length > 100) delete draft[ids[0]];
-				}),
-			),
+		start(trigger: string) {
+			const id = `attachment-offload-${crypto.randomUUID()}`;
+			const sync: SyncStats = { id, started: Date.now(), trigger };
+			const update = (panel: Omit<SyncPanel, 'sync'>, stats = sync) => {
+				if (!entries[id]) {
+					const ids = Object.keys(entries);
+					if (ids.length >= 100) setEntries(ids[0], undefined);
+				}
+				// Entry holds the initial SyncStats proxy throughout the run.
+				setEntries(id, reconcile({ ...panel, sync: stats }));
+			};
+			return {
+				finish(
+					outcome: SyncOutcome,
+					subtitle: string,
+					results?: Array<TaskResult>,
+					renderDetails?: () => HTMLElement,
+				) {
+					const stage = outcome instanceof Error ? 'failed' : outcome;
+					const stats: SyncStats = { ...sync, ended: Date.now(), outcome };
+					if (results) {
+						const tasks: Record<string, TaskResult> = {};
+						for (const task of results) tasks[`${task.name}~${task.key}`] = task;
+						stats.tasks = tasks;
+					}
+					update({ renderDetails, stage, subtitle }, stats);
+				},
+				remove: () => setEntries(id, undefined),
+				update,
+			};
+		},
 	};
 }
 const panels = new WeakMap<object, ReturnType<typeof createPanels>>();

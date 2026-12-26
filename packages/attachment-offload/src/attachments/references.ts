@@ -13,7 +13,12 @@ export type AttachmentReference = {
 	end: number;
 	property?: Array<string | number>;
 };
-export type AttachmentMetadata = { raw: string | null; resolvedPath: string };
+export type AttachmentMetadata = {
+	resolvedPath: string;
+	type: 0 | 1 | 2 | 3;
+	subpath: string;
+	alias?: string;
+};
 
 export const ASSET_FOLDER = '.seio-assets';
 // oxlint-disable-next-line eslint/no-control-regex -- Reject control characters in object keys.
@@ -59,7 +64,7 @@ export function findNoteReferences(
 			raw: reference.original,
 			start,
 			target: reference.link,
-			wiki: /^!?\[\[/u.test(reference.original),
+			wiki: /^!?\[\[/u.test(reference.original) && reference.original.endsWith(']]'),
 		});
 	}
 	const info = getFrontMatterInfo(text);
@@ -162,13 +167,32 @@ export function visitPropertyStrings(
 	}
 }
 
-// Preserve v2 URLs so previously uploaded attachments remain restorable.
-export function encodeReference(raw: string | null, resolvedPath: string): string {
-	const encoded = encodeBase64Url(toBinary(JSON.stringify([2, raw, resolvedPath])));
+function validateMetadata({ type, subpath, alias }: AttachmentMetadata) {
+	if (
+		(subpath && !/^#[^\\[\]<>|\p{Cc}]*$/u.test(subpath)) ||
+		(alias !== undefined && (type > 1 || /[[\]<>\p{Cc}]/u.test(alias)))
+	)
+		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
+}
+
+export function encodeReference(metadata: AttachmentMetadata): string {
+	validateMetadata(metadata);
+	const { resolvedPath, type, subpath, alias } = metadata;
+	const fields: Array<string | number> = [resolvedPath, type];
+	if (subpath || alias !== undefined) fields.push(subpath);
+	if (alias !== undefined) fields.push(alias);
+	const encoded = encodeBase64Url(toBinary(JSON.stringify(fields)));
 	if (encoded.length > 65_536) throw new Error('첨부 파일 복원 정보가 너무 큽니다.');
 	return encoded;
 }
 
+/**
+ * #seio= v3: UTF-8 JSON을 Base64URL(패딩 없음)로 인코딩한다. 버전 필드는 없다.
+ * [보관함 경로, 유형, subpath?, 별칭?] — 0 위키 링크, 1 위키 임베드,
+ * 2 Markdown 링크, 3 Markdown 임베드. subpath는 #을 포함한다(예: #page=4).
+ * 본문 alt와 크기는 현재 링크에서 읽는다. URL만 남는 YAML 속성에 한해
+ * 별칭을 네 번째 필드에 저장하며, 이때 subpath가 없으면 빈 문자열을 쓴다.
+ */
 export function decodeReference(encoded: string): AttachmentMetadata {
 	if (!/^[A-Za-z0-9_-]{1,65536}$/u.test(encoded))
 		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
@@ -176,15 +200,18 @@ export function decodeReference(encoded: string): AttachmentMetadata {
 		new TextDecoder('utf-8', { fatal: true }).decode(decodeBase64Url(encoded)),
 	);
 	const fields: Array<unknown> = Array.isArray(value) ? value : [];
-	const [version, raw, resolvedPath] = fields;
+	const [resolvedPath, type, subpath = '', alias] = fields;
 	if (
-		fields.length !== 3 ||
-		version !== 2 ||
-		(raw !== null && typeof raw !== 'string') ||
-		typeof resolvedPath !== 'string'
+		fields.length > 4 ||
+		typeof resolvedPath !== 'string' ||
+		(type !== 0 && type !== 1 && type !== 2 && type !== 3) ||
+		typeof subpath !== 'string' ||
+		(alias !== undefined && typeof alias !== 'string')
 	)
 		throw new Error('잘못된 첨부 파일 복원 정보입니다.');
-	return { raw, resolvedPath };
+	const metadata: AttachmentMetadata = { alias, resolvedPath, subpath, type };
+	validateMetadata(metadata);
+	return metadata;
 }
 
 export function attachmentPath(

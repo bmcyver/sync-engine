@@ -14,7 +14,7 @@ import {
 	isReservedPath,
 	referenceTarget,
 } from './references';
-import restoreReference from './restore-reference';
+import restoreReference, { escapeLabel, localReference, remoteLabel } from './restore-reference';
 import type { App, TFile } from 'obsidian';
 import type { AttachmentReference } from './references';
 import type { AttachmentIO } from '../storage/vault-io';
@@ -103,22 +103,23 @@ async function uploadAttachment(
 	file: TFile,
 	path: string,
 ): Promise<Replacement> {
+	const { label, metadata } = localReference(reference.raw, path, Boolean(reference.property));
+	const encoded = encodeReference(metadata);
 	const { key, validate } = await ensureUploaded(io, file, path);
-	const metadata = encodeReference(reference.raw, path);
-	const url = `${io.publicBaseUrl}/${assetUrlPath(key)}#seio=${metadata}`;
-	const label = file.name.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
-	const prefix =
-		reference.embed && attachmentContentType(attachmentExtension(path)).startsWith('image/')
-			? '![]'
-			: `[${label}]`;
-	return { reference, validate, value: reference.property ? url : `${prefix}(${url})` };
+	const url = `${io.publicBaseUrl}/${assetUrlPath(key)}#seio=${encoded}`;
+	if (reference.property) return { reference, validate, value: url };
+	const image =
+		reference.embed && attachmentContentType(attachmentExtension(path)).startsWith('image/');
+	const prefix = image ? `![${label}]` : `[${label || escapeLabel(file.name)}]`;
+	return { reference, validate, value: `${prefix}(${url})` };
 }
 
 function restoreTarget(reference: AttachmentReference, configDir: string) {
 	if (!isRemoteReference(reference.target) || !reference.target.includes('#seio=')) return;
 	const url = new URL(reference.target);
-	const metadata = decodeReference(url.hash.slice('#seio='.length));
-	const path = attachmentPath(metadata, configDir);
+	if (!url.hash.startsWith('#seio=')) return;
+	const decoded = decodeReference(url.hash.slice('#seio='.length));
+	const path = attachmentPath(decoded, configDir);
 	const encoded = url.pathname.slice(url.pathname.lastIndexOf('/.seio-assets/') + 1);
 	const key = decodeURIComponent(encoded);
 	const hash = assetHash(key);
@@ -132,7 +133,9 @@ function restoreTarget(reference: AttachmentReference, configDir: string) {
 		encoded !== assetUrlPath(key)
 	)
 		throw new Error('잘못된 첨부 파일 URL입니다.');
-	return { hash, key, path, raw: metadata.raw };
+	if (reference.property ? decoded.type > 1 : decoded.alias !== undefined)
+		throw new Error('첨부 파일 참조 형식이 일치하지 않습니다.');
+	return { hash, key, label: remoteLabel(reference), metadata: decoded, path };
 }
 
 async function restoreAttachment(
@@ -156,6 +159,6 @@ async function restoreAttachment(
 	return {
 		reference,
 		validate,
-		value: restoreReference(io.app, file, source, { raw: target.raw, reference }),
+		value: restoreReference(io.app, file, source, target),
 	};
 }

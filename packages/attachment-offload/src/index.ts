@@ -37,12 +37,7 @@ export default class AttachmentOffload extends Component {
 	private controller?: AbortController;
 	private readonly notice: OperationNotice;
 	private readonly panels;
-	private panel?: SelectionPanel;
-
-	private clearPanel() {
-		if (this.panel) this.panels.remove(this.panel.sync.id);
-		this.panel = undefined;
-	}
+	private removePanel?: () => void;
 
 	constructor(
 		private readonly ctx: {
@@ -221,7 +216,7 @@ export default class AttachmentOffload extends Component {
 
 	onunload() {
 		this.active = false;
-		this.clearPanel();
+		this.removePanel?.();
 		this.controller?.abort();
 		this.notice.dispose();
 	}
@@ -257,7 +252,7 @@ export default class AttachmentOffload extends Component {
 		const result: OperationResult = { completed: 0, failures: [], skipped: [] };
 		let unsubscribe: (() => void) | undefined;
 		const { signal } = controller;
-		const { translate, registerGlobalLock } = this.ctx;
+		const { translate, registerGlobalLock, dispatch } = this.ctx;
 		const uploading = kind === 'upload' || kind === 'sync';
 		const titles = {
 			deleteLocal: 'attachmentOffloadDeleteTitle',
@@ -266,42 +261,40 @@ export default class AttachmentOffload extends Component {
 			sync: 'attachmentOffloadSync',
 			upload: 'attachmentOffloadUploadNote',
 		} as const;
-		const sync = {
-			id: `attachment-offload-${crypto.randomUUID()}`,
-			started: Date.now(),
-			trigger: translate(titles[kind]),
-		};
+		const run = this.panels.start(translate(titles[kind]));
 		const cancel = () => controller.abort();
+		let panel: SelectionPanel | undefined;
+		const checkPanel = () => {
+			if (panel && !panel.element.isConnected) {
+				run.remove();
+				panel = undefined;
+			}
+		};
 		let executing = false;
 		const progress: OperationContext['progress'] = (key, value) => {
 			signal.throwIfAborted();
-			if (this.panel)
-				this.panels.update({
+			if (panel)
+				panel.update({
 					cancel,
 					current: value?.current,
-					element: this.panel.element,
+					element: panel.element,
 					stage: executing ? 'executing' : 'planning',
 					subtitle: value
 						? `${translate(key)} ${value.completed}/${value.total}`
 						: translate(key),
-					sync,
 				});
 			else this.notice.showProgress(translate(key), value, cancel);
 		};
 		const unlock = registerGlobalLock(ref(true));
 		this.controller = controller;
+		this.removePanel = run.remove;
 		try {
 			this.notice.dispose();
-			this.clearPanel();
 			await this.ctx.openSyncView();
 			signal.throwIfAborted();
-			this.panel = {
-				element: createDiv('empty:se-hidden'),
-				sync,
-				update: this.panels.update,
-			};
+			panel = { element: createDiv('empty:se-hidden'), update: run.update };
 			progress('attachmentOffloadPreparing');
-			if (this.panel && !this.panel.element.isConnected) this.clearPanel();
+			checkPanel();
 			const { useCustomS3, cacheMaxAge, publicBaseUrl } = this.moduleSettings;
 			const connection = () =>
 				JSON.stringify(
@@ -351,14 +344,14 @@ export default class AttachmentOffload extends Component {
 					await new Promise<void>((resolve) => setTimeout(resolve, 0));
 					guard();
 					this.notice.dispose();
-					if (this.panel && !this.panel.element.isConnected) this.clearPanel();
-					this.panel?.element.empty();
+					checkPanel();
+					panel?.element.empty();
 					const selected = await new AttachmentSelectionModal(
 						this.ctx.app,
 						{ groups, kind },
 						translate,
-					).select(signal, this.panel);
-					this.panel?.element.empty();
+					).select(signal, panel);
+					panel?.element.empty();
 					executing = true;
 					guard();
 					if (selected?.size) return selected;
@@ -383,43 +376,36 @@ export default class AttachmentOffload extends Component {
 			if (signal.aborted) result.cancelled = true;
 			unsubscribe?.();
 			this.controller = undefined;
+			this.removePanel = undefined;
 			unlock();
 			this.notice.dispose();
 		}
 		if (!this.active) return;
-		this.ctx.dispatch(
+		dispatch(
 			'logGeneral',
 			`Attachment Offload (${kind}): completed=${result.completed}, skipped=${result.skipped.length}, failed=${result.failures.length}, cancelled=${Boolean(result.cancelled)}`,
 		);
-
-		this.panel?.element.empty();
-		const stage = result.failures.length
-			? 'failed'
+		panel?.element.empty();
+		const subtitle = this.notice.summary(kind, result);
+		if (!panel) this.notice.showOutcome(subtitle, result);
+		const outcome = result.failures.length
+			? new Error(subtitle)
 			: result.cancelled
 				? 'cancelled'
 				: result.completed
 					? 'completed'
 					: 'noop';
-		const subtitle = this.notice.summary(kind, result);
-		if (!this.panel) this.notice.showOutcome(subtitle, result);
-		this.panels.update({
-			renderDetails:
-				result.skipped.length || result.failures.length
-					? () => {
-							const list = createDiv();
-							renderResultDetails(list, result, translate);
-							return list;
-						}
-					: undefined,
-			stage,
+		run.finish(
+			outcome,
 			subtitle,
-			sync: {
-				...sync,
-				ended: Date.now(),
-				outcome: stage === 'failed' ? new Error(subtitle) : stage,
-			},
-		});
-
-		this.panel = undefined;
+			result.tasks,
+			result.skipped.length || result.failures.length
+				? () => {
+						const list = createDiv();
+						renderResultDetails(list, result, translate);
+						return list;
+					}
+				: undefined,
+		);
 	}
 }

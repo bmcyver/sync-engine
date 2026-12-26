@@ -6,7 +6,7 @@ import createUnusedAttachmentScanner from './cleanup/local-scanner';
 import { listUnusedRemoteAttachments, sameRemoteAttachment } from './cleanup/remote';
 import { sameFile, snapshotFile } from './storage/file-snapshot';
 import { createAttachmentIO, readAttachment } from './storage/vault-io';
-import type { Progress } from '@hesprs/sync-engine-sdk';
+import type { Progress, SucceededTaskResult } from '@hesprs/sync-engine-sdk';
 import type { TFile } from 'obsidian';
 import type { NoteContext, NoteSnapshot } from './attachments/notes';
 import type { Replacement, Transfer, TransferKind } from './attachments/service';
@@ -14,12 +14,19 @@ import type { AttachmentOffloadTranslations } from './i18n';
 import type { AssetFs } from './storage/asset-fs';
 
 export type Action = TransferKind | 'deleteLocal' | 'deleteRemote';
+export const fileOperations = {
+	deleteLocal: 'removeLocal',
+	deleteRemote: 'removeRemote',
+	restore: 'download',
+	upload: 'upload',
+} as const;
 export type OperationKind = Action | 'sync';
 export type Group = { kind: Action; paths: Array<string> };
 export type Selection = Map<Action, Set<string>>;
 export type OperationResult = {
 	completed: number;
 	counts?: Partial<Record<Action, number>>;
+	tasks?: Array<SucceededTaskResult>;
 	failures: Array<string>;
 	skipped: Array<string>;
 	cancelled?: boolean;
@@ -31,10 +38,13 @@ export type OperationContext = NoteContext & {
 	openRemote: (beforeDelete?: () => void) => AssetFs;
 };
 
-function recordCompleted(result: OperationResult, action: Action, count = 1) {
-	result.completed += count;
+function recordCompleted(result: OperationResult, action: Action, key: string) {
+	result.completed++;
 	const counts = (result.counts ??= {});
-	counts[action] = (counts[action] ?? 0) + count;
+	counts[action] = (counts[action] ?? 0) + 1;
+	// The panel groups repeated references by operation and path.
+	const tasks = (result.tasks ??= []);
+	tasks.push({ isDir: false, key, name: fileOperations[action], type: 'succeeded' });
 }
 
 function createTransferPlan(ctx: OperationContext, result: OperationResult, kind: TransferKind) {
@@ -119,7 +129,7 @@ async function runTransfers(
 	for (const { note, transfers } of plans) {
 		if (!transfers.length) continue;
 		try {
-			const replacements: Array<Replacement> = [];
+			const replacements: Array<Replacement & { path: string }> = [];
 			for (const [index, transfer] of transfers.entries()) {
 				validateNote(ctx, note);
 				progress(transferring, {
@@ -128,7 +138,8 @@ async function runTransfers(
 					total,
 				});
 				try {
-					replacements.push(await applyTransfer(io, transfer, note.path));
+					const replacement = await applyTransfer(io, transfer, note.path);
+					replacements.push({ ...replacement, path: transfer.path });
 				} catch (error) {
 					guard();
 					result.failures.push(
@@ -139,7 +150,7 @@ async function runTransfers(
 			if (replacements.length) {
 				const commit = async () => {
 					await updateNote(ctx, note, replacements);
-					recordCompleted(result, kind, replacements.length);
+					for (const { path } of replacements) recordCompleted(result, kind, path);
 				};
 				if (cleanup) cleanup.pending.push(commit);
 				else await commit();
@@ -177,7 +188,7 @@ async function deleteLocal(
 		}
 		try {
 			await ctx.app.fileManager.trashFile(snapshot.file);
-			recordCompleted(result, 'deleteLocal');
+			recordCompleted(result, 'deleteLocal', snapshot.path);
 		} catch (error) {
 			ctx.guard();
 			result.failures.push(`${snapshot.path}: ${toError(error).message}`);
@@ -211,7 +222,7 @@ async function deleteRemote(
 				continue;
 			}
 			await remote.delete(file.key);
-			recordCompleted(result, 'deleteRemote');
+			recordCompleted(result, 'deleteRemote', file.key);
 		} catch (error) {
 			ctx.guard();
 			result.failures.push(`${file.key}: ${toError(error).message}`);

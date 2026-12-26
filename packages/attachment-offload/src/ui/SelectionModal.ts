@@ -1,37 +1,33 @@
 import { Modal, setIcon, setTooltip } from 'obsidian';
 import { mountFileSelection } from '../../../plugin/src/components/file-tree';
+import { fileOperations } from '../operations';
 import type { SyncPanel } from '../../../plugin/src/components/file-tree';
 import type { App } from 'obsidian';
-import type { Translate, Translations, SyncStats } from '@hesprs/sync-engine-sdk';
+import type { Translate, Translations } from '@hesprs/sync-engine-sdk';
 import type { AttachmentOffloadTranslations } from '../i18n';
 import type { OperationKind, Action, Group, Selection } from '../operations';
 
 export type SelectionTranslations = AttachmentOffloadTranslations & Translations;
 export type SelectionPanel = {
 	element: HTMLElement;
-	sync: SyncStats;
-	update: (panel: SyncPanel) => void;
+	update: (panel: Omit<SyncPanel, 'sync'>) => void;
 };
 
 const labels = {
 	deleteLocal: {
 		action: 'attachmentOffloadTrashSelected',
-		operation: 'removeLocal',
 		title: 'attachmentOffloadDeleteTitle',
 	},
 	deleteRemote: {
 		action: 'attachmentOffloadRemoteDelete',
-		operation: 'removeRemote',
 		title: 'attachmentOffloadRemoteTitle',
 	},
 	restore: {
 		action: 'attachmentOffloadDownloadSelected',
-		operation: 'download',
 		title: 'attachmentOffloadRestoreVault',
 	},
 	upload: {
 		action: 'attachmentOffloadUploadSelected',
-		operation: 'upload',
 		title: 'attachmentOffloadConfirmTitle',
 	},
 } as const;
@@ -86,9 +82,9 @@ export default class AttachmentSelectionModal extends Modal {
 		const { kind, groups } = this.options;
 		const { panel } = this;
 		const parent = panel?.element ?? this.contentEl;
-		const actions = new Map<string, (typeof labels)[Action]['operation']>();
+		const actions = new Map<string, (typeof fileOperations)[Action]>();
 		for (const group of groups)
-			for (const path of group.paths) actions.set(path, labels[group.kind].operation);
+			for (const path of group.paths) actions.set(path, fileOperations[group.kind]);
 		const count = (action: Action) =>
 			groups.find((group) => group.kind === action)?.paths.length ?? 0;
 		const deleteRemote = count('deleteRemote');
@@ -147,7 +143,6 @@ export default class AttachmentSelectionModal extends Modal {
 				selection: tree.api,
 				stage: 'awaitingConfirmation',
 				subtitle,
-				sync: panel.sync,
 			});
 			return;
 		}
